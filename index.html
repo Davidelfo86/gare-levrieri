@@ -1,992 +1,1219 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Archivio Gare Cavalli</title>
-
-  <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
-
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#007bff">
-  <link rel="icon" href="icons/icon-192.png">
-
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-
-  <style>
-    body { font-family: Arial, sans-serif; padding: 20px; max-width: 900px; margin: auto; }
-    .gara-container { margin-bottom: 20px; }
-    .gara { width: 100%; position: relative; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-    th, td { border: 1px solid #ccc; padding: 4px; text-align: center; position: relative; }
-    input[type="text"], input[type="number"] { width: 90%; padding: 4px; border: 1px solid #ccc; border-radius: 3px; }
-    input.quota { width: 60px; }
-    button { margin-top: 5px; margin-right: 10px; }
-    .autocomplete-items { position: absolute; border: 1px solid #ccc; background-color: #fff; z-index: 99; max-height: 150px; overflow-y: auto; top: 100%; left: 0; right: 0; }
-    .autocomplete-items div { padding: 5px; cursor: pointer; }
-    .autocomplete-items div:hover { background-color: #f0f0f0; }
-    .paste-container { margin-top: 20px; margin-bottom: 20px; padding: 15px; border: 2px dashed #007bff; background-color: #f8f9fa; }
-    .paste-container label { display: block; margin-bottom: 10px; font-weight: bold; }
-    .paste-container textarea { width: 100%; height: 150px; margin-bottom: 10px; font-family: monospace; }
-    .paste-controls { display: flex; align-items: center; }
-    #ocr-status { margin-left: 15px; font-style: italic; color: #555; }
-    #report { margin-top: 20px; background: #f9f9f9; border: 1px solid #ccc; padding: 10px; white-space: pre-wrap; font-family: monospace; }
-    #importFile, #imageUpload, #mergeFile { display: none; }
-    
-    .spinner {
-        border: 4px solid #f3f3f3;
-        border-top: 4px solid #3498db;
-        border-radius: 50%;
-        width: 24px;
-        height: 24px;
-        animation: spin 1s linear infinite;
-        display: none;
-        margin-left: 20px;
-    }
-    @keyframes spin {
-        0% { transform: rotate(0deg); }
-        100% { transform: rotate(360deg); }
-    }
-
-    @media (max-width: 480px) {
-        .gara-container {
-            overflow-x: auto;
-        }
-    }
-  </style>
-
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('service-worker.js')
-          .then(reg => console.log('✅ Service Worker registrato:', reg.scope))
-          .catch(err => console.error('❌ Errore nella registrazione SW:', err));
-      });
-    }
-  </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Archivio Levrieri</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  body{font-family:Arial,sans-serif;max-width:1050px;margin:auto;padding:15px}
+  h2{margin-top:30px;border-bottom:2px solid #007bff;padding-bottom:4px}
+  h3{margin:14px 0 6px}
+  h4{margin:18px 0 4px}
+  .box{border:1px solid #ccc;padding:12px;margin:10px 0;border-radius:6px;background:#fafafa}
+  .live{border:2px solid #28a745;background:#f3fff5}
+  textarea{width:100%;height:110px;font-family:monospace;box-sizing:border-box}
+  table{border-collapse:collapse;width:100%;margin:6px 0;font-size:14px}
+  th,td{border:1px solid #ccc;padding:4px 6px;text-align:center}
+  th{background:#eef}
+  input.q{width:62px} input.n{width:130px}
+  .ko{color:#c00;font-weight:bold}
+  .ok{color:#1a7f37;font-weight:bold}
+  button{margin:4px 6px 4px 0;padding:6px 10px;cursor:pointer}
+  #avviso{display:none;background:#fff3cd;border:1px solid #e0c060;padding:8px;margin:8px 0}
+  .piccolo{font-size:12px;color:#666}
+  pre{white-space:pre-wrap;background:#f4f4f4;padding:8px;max-height:260px;overflow:auto}
+  @media (max-width:600px){ .box{overflow-x:auto} }
+</style>
 </head>
 <body>
-<h2>Archivio Gare Cavalli</h2>
+<h1>🐕 Archivio Levrieri</h1>
+<div id="avviso"></div>
+<div id="stato" class="piccolo"></div>
 
-<div class="gara-container">
-  <div class="gara">
-    <table id="gara1">
-      <thead><tr><th>Corsia</th><th>Nome</th><th>Quota</th></tr></thead>
-      <tbody id="body1"></tbody>
-    </table>
-    <button onclick="salvaGara(1)">Salva</button>
-    <button onclick="pulisciTabella(1)">Pulisci Tabella</button>
-    <button onclick="cercaGara()">Cerca</button>
-    <button onclick="startVoiceInput()">🎙️ Detta cavalli</button>
-  </div>
+<!-- ========== LIVE ========== -->
+<h2>🎯 Gioco live</h2>
+<div class="box live">
+  <input type="file" id="liveFoto" accept="image/*" multiple style="display:none" onchange="liveFoto(event)">
+  <button onclick="$('liveFoto').click()">📸 Foto della gara</button>
+  <span id="liveStato" class="piccolo"></span>
+  <p class="piccolo">Oppure incolla il testo della pagina gare (Ctrl+A, Ctrl+C) e premi Analizza. La gara viene salvata anche nel database.</p>
+  <textarea id="liveTesto"></textarea>
+  <button onclick="liveTesto()">🔍 Analizza</button>
+  <div id="liveOut"></div>
+  <details open><summary><b>📒 Registro dei suggerimenti live</b></summary><div id="registroLive"></div></details>
 </div>
 
-<div class="paste-container">
-    <label for="datiIncollati">Inserimento Rapido</label>
-    <textarea id="datiIncollati" placeholder="Incolla qui il testo di una gara..."></textarea>
-    <div class="paste-controls">
-        <button onclick="prelevaDatiDaTesto()">✔️ Preleva da Testo</button>
-        <input type="file" id="imageUpload" accept="image/*" onchange="prelevaDatiDaFoto(event)">
-        <button onclick="document.getElementById('imageUpload').click()">📸 Carica Foto e Preleva</button>
-        <div id="spinner" class="spinner"></div>
-        <p id="ocr-status"></p>
-    </div>
+<!-- ========== DATABASE ========== -->
+<h2>📥 Aggiorna database</h2>
+<div class="box">
+  <input type="file" id="cartella" webkitdirectory multiple style="display:none" onchange="caricaCartella(event)">
+  <button onclick="$('cartella').click()">📂 Carica cartella (storico txt + backup)</button>
+  <span id="cartellaEsito" class="piccolo"></span>
 </div>
 
+<h3>1. Schede (prima della gara)</h3>
+<div class="box">
+  <input type="file" id="foto" accept="image/*" multiple style="display:none" onchange="caricaFoto(event)">
+  <button onclick="$('foto').click()">📸 Carica screenshot (anche più di uno)</button>
+  <span id="ocrStato" class="piccolo"></span>
+  <p class="piccolo">Oppure incolla il testo del segnalibro "Esporta", o la pagina gare copiata con Ctrl+A (incollala subito: l'orario si calcola da adesso).</p>
+  <textarea id="testoSchede"></textarea>
+  <button onclick="leggiSchedeDaTesto()">✔️ Leggi schede da testo</button>
+</div>
 
-<button onclick="cancellaTutto()">Cancella Tutto (Storage)</button>
-<button onclick="mostraTutteGare()">Mostra tutte le gare salvate</button>
-<button onclick="exportBackup()">Backup dati (JSON)</button>
-<button onclick="exportCSV()">Esporta in CSV</button>
-<button onclick="document.getElementById('importFile').click()">Importa backup (JSON)</button>
-<input type="file" id="importFile" accept=".json" onchange="importaBackup(event)">
-<button onclick="document.getElementById('mergeFile').click()">🤝 Unisci Archivio</button>
-<input type="file" id="mergeFile" accept=".json" onchange="unisciBackup(event)">
-<button onclick="eliminaGaraPopup()">🗑️ Elimina Gara</button>
-<button onclick="eliminaTrisSingolaPopup()">➖ Elimina una Tris</button>
+<div class="box" id="editor" style="display:none">
+  <b>Scheda da controllare</b> <span id="codaInfo" class="piccolo"></span><br><br>
+  Gioco <input id="eGioco" class="n"> Avv. <input id="eAvv" class="q">
+  Data <input id="eData" class="n" placeholder="g/m/aaaa"> Ora gara <input id="eOra" class="q" placeholder="hh:mm">
+  Tris <input id="eTris" class="q" placeholder="2 3 4"> Quota tris <input id="eQT" class="q">
+  <table><thead><tr><th>Corsia</th><th>Nome</th><th>Vincente</th><th>Piazz. 2</th><th>Piazz. 3</th><th>Stelle</th></tr></thead>
+  <tbody id="eBody"></tbody></table>
+  <div id="eErrori" class="ko"></div>
+  <button onclick="salvaEditor()">💾 Salva</button>
+  <button onclick="scartaEditor()">🗑️ Scarta</button>
+  <details><summary class="piccolo">Testo letto (se non funziona, copialo e mandalo)</summary><pre id="eTesto"></pre></details>
+</div>
 
-<div id="report"></div>
+<h3>2. Risultato a fine gara (quando lo vedi)</h3>
+<div class="box">
+  Data <input id="mData" class="n"> Avv. <input id="mAvv" class="q">
+  Tris <input id="mTris" class="q" placeholder="2 3 4"> Quota tris <input id="mQuota" class="q">
+  <button onclick="salvaManuale()">➕ Salva risultato</button>
+  <span id="mEsito" class="piccolo"></span>
+  <p class="piccolo">Oppure incolla tante righe dalle note (una gara per riga: Avv tris quota). La data qui sopra vale per tutte le righe.</p>
+  <textarea id="mBlocco" placeholder="50 2 3 4 18.50&#10;51 1-6-2 9,40&#10;52 315"></textarea>
+  <button onclick="salvaBlocco()">➕ Salva tutte le righe</button>
+</div>
+
+<h3>3. Storico risultati</h3>
+<div class="box">
+  <p class="piccolo">Incolla il testo copiato con il segnalibro "Gare". Puoi incollare più volte le stesse gare: i doppioni vengono scartati.</p>
+  <textarea id="testoStorico"></textarea>
+  <button onclick="importaStorico()">📥 Importa storico e abbina schede</button>
+  <pre id="esitoStorico"></pre>
+</div>
+
+<!-- ========== ANALISI ========== -->
+<h2>📊 Analisi</h2>
+<div class="box">
+  Gioco <select id="fGioco"><option>LEVRIERI</option><option>GALOPPO</option><option>TUTTI</option></select>
+  Canale <select id="fCanale"><option value="tutti">Tutti</option><option value="1">1</option><option value="2">2</option></select>
+  Dati <select id="fPeriodo">
+    <option value="tutti">Tutti</option>
+    <option value="a">Prima metà (cerca i segnali)</option>
+    <option value="b">Seconda metà (verifica i segnali)</option>
+  </select>
+  <button onclick="eseguiAnalisi()">📊 Esegui analisi</button>
+  <p class="piccolo">⬆️ / ⬇️ = scostamento oltre il caso (più di 2 errori standard). Un segnale vale solo se compare sia nella prima sia nella seconda metà.</p>
+  <div id="analisi"></div>
+</div>
+
+<!-- ========== CERVELLO ========== -->
+<h2>🧠 Cervello</h2>
+<div class="box">
+  <button onclick="mostraCervello(aggiornaCervello())">🧠 Aggiorna cervello</button>
+  <button onclick="azzeraCervello()">♻️ Azzera cervello</button>
+  <p class="piccolo">Il cervello prova da solo centinaia di regole ("gioca X quando succede Y"). Una regola entra <b>in prova</b> solo se è forte sui dati passati
+  (soglia corretta per il numero di regole provate, e deve restare in attivo anche togliendo la vincita più alta),
+  poi viene controllata <b>solo sulle gare arrivate dopo</b>: se regge diventa <b>confermata</b>, altrimenti viene <b>scartata</b> in automatico.
+  Le confermate vengono ricontrollate sulle ultime giocate. Usa solo i LEVRIERI.</p>
+  <div id="cervelloInfo" class="piccolo"></div>
+  <div id="cervelloOut"></div>
+</div>
+
+<!-- ========== ARCHIVIO ========== -->
+<h2>💾 Archivio</h2>
+<div class="box">
+  <button onclick="backup()">💾 Backup (JSON)</button>
+  <input type="file" id="fileUnisci" accept=".json" style="display:none" onchange="unisci(event)">
+  <button onclick="$('fileUnisci').click()">🤝 Unisci backup</button>
+  <button onclick="elencoSchede()">📋 Ultime schede</button>
+  <button onclick="svuota()">⛔ Svuota archivio</button>
+  <p class="piccolo">Prima di cambiare dispositivo: Backup. Sull'altro dispositivo: Unisci. L'unione non cancella mai niente.</p>
+  <div id="elenco"></div>
+</div>
 
 <script>
-// =================================================================================
-// === COSTANTI E CONFIGURAZIONE GLOBALE ===
-// =================================================================================
-const NUM_CORSIE = 6;
-const PESO_STORICO = 0.6; 
-const PESO_QUOTA = 0.4;
+// ============================ CONFIGURAZIONE ============================
+const CONF = {
+  sogliaV:  [2.70, 4.90, 11.0],
+  sogliaP3: [1.15, 1.55, 2.70],
+  minGareNome: 5,
+  primoAvvCanale2: 62
+};
+const canale = avv => (avv >= CONF.primoAvvCanale2 && avv % 2 === 0) ? 2 : 1;
+const canaleDi = x => x.c ?? canale(x.a ?? x.avv);
+const CERV = {
+  minScoperta: 150, minNomi: 60, zScoperta: 3.3,
+  minProva: 150, zProva: 2.0, uccidiPresto: 50,
+  finestra: 300, minFinestra: 100
+};
+const VICINO_MS = 36 * 3600e3;
+const FASCE = ['F','S','C','O'];
+const NOME_F = {F:'Favorito', S:'2° favorito', C:'Centrale', O:'Sfavorito'};
+const CORTO_F = {F:'Fav', S:'2°', C:'Cen', O:'Sfav'};
+const IPOTESI = {
+  1:'Fasce orarie e favorito', 2:'Corsie e fasce di quota', 3:'Gare consecutive',
+  4:'Gare normali / lì lì', 5:'Nomi dei cani', 6:'Stelle', 7:'Tris per ranghi (con quota)', 8:'Gare identiche ripetute'
+};
+const GIOCATA = { v: 'vincente', p: 'piazzato su 3', t: 'tris' };
 
-// =================================================================================
-// === FUNZIONI DI UTILITÀ E INTERFACCIA UTENTE (UI) ===
-// =================================================================================
-function getArrivoArray(trisObject) {
-    if (trisObject.arrivo && Array.isArray(trisObject.arrivo)) {
-        return trisObject.arrivo;
-    }
-    if (trisObject.combinazione && typeof trisObject.combinazione === 'string') {
-        return trisObject.combinazione.split(',').map(Number);
-    }
-    return [];
+// ============================ UTILITÀ ============================
+const $ = id => document.getElementById(id);
+const num = s => parseFloat(String(s).replace(',', '.'));
+const pad = n => String(n).padStart(2, '0');
+const capit = s => (s || '').toLowerCase().replace(/(^|\s)\S/g, x => x.toUpperCase());
+const fascia = (q, s) => q < s[0] ? 'F' : q < s[1] ? 'S' : q < s[2] ? 'C' : 'O';
+const fmtData = d => `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+const fmtOra = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const f2 = q => Number.isFinite(q) ? q.toFixed(2) : '-';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const impronta = s => s.cani.map(c => `${c.nome}:${c.v}/${c.p2}/${c.p3}`).join(';');
+const vicinoTs = (a, b) => Math.abs(a - b) < VICINO_MS;
+function normData(s) { const p = (s || '').split('/').map(Number); return p.length === 3 && p.every(x => x) ? `${p[0]}/${p[1]}/${p[2]}` : ''; }
+function tsDa(data, ora) {
+  const [g, m, a] = (data || '').split('/').map(Number);
+  const [h, mi, se] = (ora || '0:0').split(':').map(Number);
+  return new Date(a, m - 1, g, h || 0, mi || 0, se || 0).getTime();
+}
+function leggiTris(s) {
+  const t = (String(s || '').match(/[1-6]/g) || []).map(Number);
+  return t.length === 3 && new Set(t).size === 3 ? t : null;
+}
+const pct = (n, d) => d ? (100 * n / d).toFixed(1) + '%' : '-';
+const resa = (somma, n) => n ? ((somma / n - 1) * 100).toFixed(1) + '%' : '-';
+const fmtS = s => s && s.n ? `${s.n} giocate · resa ${s.resa.toFixed(1)}% · z ${s.z.toFixed(1)}` +
+  (s.resaNoMax != null ? ` · senza la vincita più alta ${s.resaNoMax.toFixed(1)}%` : '') : '—';
+function segnale(k, n, p) {
+  if (n < 30 || p <= 0 || p >= 1) return '';
+  const se = Math.sqrt(p * (1 - p) / n), d = k / n - p;
+  return Math.abs(d) > 2 * se ? (d > 0 ? ' ⬆️' : ' ⬇️') : '';
+}
+function tabella(titolo, intest, righe, nota) {
+  return `<h4>${titolo}</h4>` + (nota ? `<p class="piccolo">${nota}</p>` : '') +
+    `<table><thead><tr>${intest.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>` +
+    righe.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') + `</tbody></table>`;
+}
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  const d = [...Array(m + 1)].map((_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[m][n];
 }
 
-function inizializzaTabella() {
-  const tbody = document.getElementById("body1");
-  tbody.innerHTML = "";
-  for (let i = 1; i <= NUM_CORSIE; i++) {
-    tbody.innerHTML += `
-      <tr>
-        <td>${i}</td>
-        <td><input type="text" id="nome1_${i}" class="nome" name="cavallo${i}" autocomplete="off" required /></td>
-        <td><input type="number" step="0.01" min="0.01" id="quota1_${i}" class="quota" name="quota${i}" required /></td>
-      </tr>
-    `;
+// ============================ MEMORIA ============================
+function carica(k, vuoto) { try { return JSON.parse(localStorage.getItem(k)) || vuoto; } catch (e) { return vuoto; } }
+function salvaChiave(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); }
+  catch (e) { alert('⚠️ Memoria del browser piena! Fai subito un Backup.'); }
+}
+let schede = carica('lv_schede', []);
+let storico = carica('lv_storico', []);
+let manuali = carica('lv_manuali', []);
+let cervello = carica('lv_cervello', {});
+let live = carica('lv_live', []);
+let coda = [];
+
+function salvaTutto() {
+  salvaChiave('lv_schede', schede); salvaChiave('lv_storico', storico);
+  salvaChiave('lv_manuali', manuali); salvaChiave('lv_cervello', cervello); salvaChiave('lv_live', live);
+  aggiornaStato();
+}
+function segnaNuovi(n) { localStorage.setItem('lv_nuovi', (+localStorage.getItem('lv_nuovi') || 0) + n); }
+function aggiornaStato() {
+  const compl = schede.filter(s => trisFinale(s)).length, conQ = schede.filter(s => s.qT).length;
+  const confl = schede.filter(s => s.conflitto).length;
+  let peso = 0; try { for (const k in localStorage) if (k.startsWith('lv_')) peso += (localStorage.getItem(k) || '').length; } catch (e) {}
+  $('stato').textContent = `Storico: ${storico.length} gare · Schede: ${schede.length} (con tris: ${compl}, con quota tris: ${conQ}` +
+    (confl ? `, ⚠️ tris in conflitto: ${confl}` : '') + `) · Risultati a mano in attesa: ${manuali.length}` +
+    ` · Memoria usata: ${(peso / 1048576).toFixed(1)} MB su circa 5`;
+  const n = +localStorage.getItem('lv_nuovi') || 0;
+  $('avviso').style.display = (n >= 300 || peso > 4 * 1048576) ? 'block' : 'none';
+  $('avviso').textContent = peso > 4 * 1048576
+    ? '⚠️ La memoria del browser è quasi piena: fai subito un Backup.'
+    : `💾 Hai ${n} nuovi dati dall'ultimo backup: fai un Backup adesso!`;
+}
+function migrazione() {
+  if (localStorage.getItem('lv_migr1')) return;
+  storico.forEach(g => {
+    g.d = normData(g.d) || g.d;
+    g.k = `${g.d}|${g.g}|${g.p}|${g.a}`;
+    if (g.c == null) g.c = canale(g.a);
+  });
+  const vis = new Set();
+  storico = storico.filter(g => !vis.has(g.k) && vis.add(g.k));
+  schede.forEach(s => { s.data = normData(s.data) || s.data; s.id = `${s.gioco}|${s.data}|${s.avv}`; });
+  manuali.forEach(m => m.data = normData(m.data) || m.data);
+  live.forEach(L => L.data = normData(L.data) || L.data);
+  salvaTutto();
+  localStorage.setItem('lv_migr1', '1');
+}
+
+// ============================ STORICO ============================
+const reData = /^\d{1,2}\/\d{1,2}\/\d{4}$/, reOra = /^\d{1,2}:\d{2}(:\d{2})?$/;
+const isInt = s => /^\d+$/.test(s), isDec = s => /^\d+[.,]\d+$/.test(s);
+
+function parseStorico(txt) {
+  const L = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const out = [];
+  let i = 0;
+  while (i < L.length) {
+    if (reData.test(L[i]) && reOra.test(L[i + 1] || '')) {
+      let j = i + 2;
+      while (j < L.length && !(reData.test(L[j]) && reOra.test(L[j + 1] || ''))) j++;
+      const g = parseBlocco(L.slice(i, j));
+      if (g) out.push(g);
+      i = j;
+    } else i++;
   }
+  return out;
 }
-
-function pulisciTabella(index) {
-  for (let i = 1; i <= NUM_CORSIE; i++) {
-    const n = document.getElementById(`nome${index}_${i}`);
-    const q = document.getElementById(`quota${index}_${i}`);
-    if (n) n.value = "";
-    if (q) q.value = "";
+function parseBlocco(b) {
+  function prendi(etichetta, nInt, nDec, parola) {
+    const k = b.findIndex(x => x.toLowerCase().startsWith(etichetta.toLowerCase()));
+    if (k < 0) return null;
+    let p = k + 1; const ints = [], decs = []; let w = null;
+    if (parola) { w = b[p]; p++; }
+    while (ints.length < nInt && p < b.length && isInt(b[p])) { ints.push(+b[p]); p++; }
+    while (decs.length < nDec && p < b.length && isDec(b[p])) { decs.push(num(b[p])); p++; }
+    if (ints.length < nInt || decs.length < nDec) return null;
+    return { ints, decs, w };
   }
-  document.getElementById("report").textContent = "";
-  document.querySelectorAll(`#gara${index} input`).forEach(el => el.style.border = '1px solid #ccc');
+  const avvL = b.find(x => /^avv\.?\s*\d+/i.test(x));
+  const palL = b.find(x => /^pal\.?\s*\d+/i.test(x));
+  const tris = prendi('Tris in Ordine', 3, 0), v = prendi('Vincente', 1, 1);
+  const p2 = prendi('Piazzato su 2', 2, 2), p3 = prendi('Piazzato su 3', 3, 3);
+  if (!avvL || !tris || !v || !p2 || !p3) return null;
+  const somma = prendi('Somma Piazzamenti', 1, 1), dp = prendi('Dispari/Pari', 0, 1, true);
+  const t = tris.ints, err = [];
+  if (v.ints[0] !== t[0]) err.push('vincente diverso dalla tris');
+  if (p2.ints[0] !== t[0] || p2.ints[1] !== t[1]) err.push('piazzato 2 diverso dalla tris');
+  if (p3.ints.join() !== t.join()) err.push('piazzato 3 diverso dalla tris');
+  if (new Set(t).size !== 3 || t.some(c => c < 1 || c > 6)) err.push('corsie non valide');
+  const sm = t[0] + t[1] + t[2];
+  if (somma && somma.ints[0] !== sm) err.push('somma non coincide');
+  if (dp && dp.w && ((dp.w.toUpperCase() === 'PARI') !== (sm % 2 === 0))) err.push('pari/dispari non coincide');
+  const gioco = (b[2] && /^[A-Za-z]+$/.test(b[2])) ? b[2].toUpperCase() : 'LEVRIERI';
+  const avv = +avvL.match(/\d+/)[0], pal = palL ? palL.match(/\d+/)[0] : '';
+  const dN = normData(b[0]);
+  return {
+    k: `${dN}|${gioco}|${pal}|${avv}`, d: dN, o: b[1], g: gioco, p: pal, a: avv, c: canale(avv), t,
+    v: v.decs[0], q2: p2.decs, q3: p3.decs,
+    s: somma ? somma.decs[0] : null, dp: dp ? dp.decs[0] : null,
+    ts: tsDa(dN, b[1]), err: err.length ? err.join(', ') : undefined
+  };
+}
+function aggiungiStorico(gare) {
+  const chiavi = new Set(storico.map(s => s.k));
+  let nuove = 0, doppie = 0; const errori = [];
+  gare.forEach(g => {
+    if (chiavi.has(g.k)) { doppie++; return; }
+    chiavi.add(g.k); storico.push(g); nuove++;
+    if (g.err) errori.push(`Avv.${g.a} del ${g.d}: ${g.err}`);
+  });
+  storico.sort((a, b) => a.ts - b.ts);
+  segnaNuovi(nuove);
+  return { nuove, doppie, errori };
+}
+function importaStorico() {
+  const txt = $('testoStorico').value;
+  if (!txt.trim()) return alert('Incolla prima il testo dello storico.');
+  const gare = parseStorico(txt);
+  const r = aggiungiStorico(gare);
+  const ab = aggiornaAbbinamenti();
+  const cambi = aggiornaCervello();
+  salvaTutto(); mostraCervello(cambi); mostraRegistroLive();
+  $('testoStorico').value = '';
+  const confl = schede.filter(s => s.conflitto).map(s => `${s.data} Avv.${s.avv}: tu ${s.trisM.join('-')}, storico ${s.esito.tris.join('-')}`);
+  $('esitoStorico').textContent =
+    `Lette ${gare.length} gare: ${r.nuove} nuove, ${r.doppie} già presenti.\n` +
+    `Schede abbinate ora: ${ab.ok} · Schede con quote diverse dallo storico: ${ab.anom}` +
+    (cambi.length ? `\n🧠 Cervello: ${cambi.length} novità (vedi sezione Cervello)` : '') +
+    (confl.length ? `\n⚠️ Tris scritte a mano diverse dallo storico (${confl.length}):\n` + confl.slice(0, 20).join('\n') : '') +
+    (r.errori.length ? `\n⚠️ Gare con incoerenze (${r.errori.length}):\n` + r.errori.slice(0, 20).join('\n') : '');
 }
 
-function mostraReport(testo) {
-  document.getElementById("report").textContent = testo;
+// ============================ SCHEDE ============================
+const PAROLE_NO = ['vincente','piazzat','ultimi','risultat','prestazion','valutazion','mercat','ordine',
+  'accoppiat','dispari','somma','principale','expand','levrieri','galoppo','schedina','storico',
+  'scommess','goldbet','scarica','accedi','casino','virtual','assistenz','risposte','bisogno','migliori','portata'];
+const PAROLE_ESATTE_NO = ['in','non','su','di','i','e','altre','tris','pal','avv','app','slot','live','home',
+  'sport','vai','tutti','hai','aiuto','trova','quote','mano','pa','ca','le','a','ricevi','star','stars','schedi'];
+function eParolaNo(t) {
+  const l = t.toLowerCase();
+  if (PAROLE_ESATTE_NO.includes(l)) return true;
+  return PAROLE_NO.some(p => l.includes(p));
 }
+const trisFinale = s => s.esito ? s.esito.tris : (s.trisM || null);
 
-function capitalize(str) {
-  if (!str) return "";
-  return str.split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
+function nomiNoti() { const s = new Set(); schede.forEach(x => x.cani.forEach(c => c.nome && s.add(c.nome))); return s; }
+function correggiNome(n, noti) {
+  if (!n || noti.has(n)) return n;
+  const alt = n.replace(/^[Ll]/, 'I');
+  if (noti.has(alt)) return alt;
+  const sd = n.replace(/^([a-z])\1(?=[a-z])/i, '$1');
+  if (sd !== n) n = sd;
+  if (noti.has(n) || n.length < 4) return n;
+  let best = null, bd = 3;
+  noti.forEach(x => { const d = lev(n.toLowerCase(), x.toLowerCase()); if (d < bd) { bd = d; best = x; } });
+  return best && bd <= 2 ? best : n;
 }
-
-// =================================================================================
-// === GESTIONE INSERIMENTO RAPIDO (TESTO E OCR) ===
-// =================================================================================
-let tesseractWorker = null;
-let isWorkerLoading = false;
-
-async function getTesseractWorker() {
-    if (tesseractWorker) return tesseractWorker;
-    if (isWorkerLoading) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        return getTesseractWorker();
+function parseScheda(txt, ts, foto) {
+  const T = txt.replace(/\r/g, ' ');
+  const gioco = ((T.match(/LEVRIERI|GALOPPO/i) || ['LEVRIERI'])[0]).toUpperCase();
+  const pal = (T.match(/PAL\.?\s*(\d{6,})/i) || [])[1] || '';
+  let avv = null, cd = 0, inizio = 0, m;
+  if ((m = T.match(/AVV\.?\s*(\d+)/i))) { avv = +m[1]; inizio = m.index + m[0].length; }
+  const mc = T.match(/(\d{1,2})[:.](\d{2})\s*[|lI\]!]?\s*PAL/i) || T.match(/AVV\.?\s*\d+\s+(\d{1,2})[:.](\d{2})/i);
+  if (mc && +mc[1] < 60 && +mc[2] < 60) cd = (+mc[1]) * 60 + (+mc[2]);
+  if (foto) {
+    const testa = T.slice(0, Math.max(0, T.search(/LEVRIERI|GALOPPO/i)));
+    const mo = testa.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
+    if (mo) {
+      const b = new Date(ts); b.setHours(+mo[1], +mo[2], 0, 0);
+      if (b.getTime() - ts > 12 * 3600e3) b.setDate(b.getDate() - 1);
+      if (ts - b.getTime() > 12 * 3600e3) b.setDate(b.getDate() + 1);
+      ts = b.getTime();
     }
-    isWorkerLoading = true;
-    const statusEl = document.getElementById('ocr-status');
-    statusEl.textContent = 'Caricamento motore OCR (solo la prima volta)...';
-    try {
-        tesseractWorker = await Tesseract.createWorker('ita', 1, {
-            workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.0.0/dist/worker.min.js',
-            corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@v5.0.0',
-            langPath: 'https://tessdata.projectnaptha.com/4.0.0'
-        });
-    } finally {
-        isWorkerLoading = false;
-    }
-    return tesseractWorker;
-}
-
-function prelevaDatiDaTesto() {
-  const testoIncollato = document.getElementById('datiIncollati').value;
-  if (!testoIncollato || testoIncollato.trim() === "") {
-    alert("L'area di testo è vuota. Incolla i dati prima di prelevarli.");
-    return;
   }
-  analizzaEPopola(testoIncollato);
+  let fine = T.search(/tutti\s*i\s*mercati/i); if (fine < inizio) fine = T.length;
+  let corpo = T.slice(inizio, fine);
+  const primaQuota = corpo.search(/\b\d{1,3}[.,]\d{2}\b/);
+  const intest = [...corpo.matchAll(/PIAZZATO\s*SU\s*3|SU\s*3\b|VINCENTE/gi)]
+    .filter(x => primaQuota < 0 || x.index < primaQuota).pop();
+  if (intest) corpo = corpo.slice(intest.index + intest[0].length);
+
+  const noti = nomiNoti();
+  const memo = new Map();
+  const corr = n => { if (!memo.has(n)) memo.set(n, correggiNome(n, noti)); return memo.get(n); };
+  const nuovo = t => ({ nome: t, q: [], u: [], val: null, perf: null });
+  const haDati = x => x.q.length || x.perf != null || x.val != null || x.u.length >= 2;
+  const cani = []; let c = null, ultimoNome = false;
+  const chiudi = () => { if (c && (c.q.length || c.perf != null || c.val != null)) { while (c.q.length < 3) c.q.push(NaN); cani.push(c); } c = null; };
+
+  for (const raw of corpo.split(/\s+/).filter(Boolean)) {
+    const t = raw.replace(/[^\wÀ-ÿ'.,%\/]/g, '').replace(/^[.,]+|[.,]+$/g, '');
+    if (!t) continue;
+    if (c && c.perf != null && c.val == null && /^[1-5][.,\/]5$/.test(t)) { c.val = parseInt(t); continue; }
+    if (/^\d{1,3}[.,]\d{2}$/.test(t)) {
+      if (c) { c.q.push(num(t)); ultimoNome = false; if (c.q.length === 3) { cani.push(c); c = null; } }
+      continue;
+    }
+    ultimoNome = ultimoNome && /^[A-Za-zÀ-ÿ']+$/.test(t);
+    if (/^\d{1,3}%$/.test(t)) { if (c) c.perf = parseInt(t); continue; }
+    if (/^\d\/5$/.test(t)) { if (c) c.val = parseInt(t); continue; }
+    if (/^[123Xx]$/.test(t)) { if (c && c.u.length < 5) c.u.push(t.toUpperCase()); continue; }
+    if (/^[A-Za-zÀ-ÿ']{2,}$/.test(t) && !eParolaNo(t)) {
+      const conosciuto = noti.has(capit(t)) || noti.has(corr(capit(t)));
+      if (!c) { c = nuovo(t); ultimoNome = true; continue; }
+      if (!haDati(c)) {
+        if (ultimoNome && !(conosciuto && !noti.has(capit(c.nome)))) { c.nome += ' ' + t; continue; }
+        c.nome = t; c.u = []; ultimoNome = true; continue;
+      }
+      if (c.q.length || conosciuto) { chiudi(); c = nuovo(t); ultimoNome = true; continue; }
+    }
+  }
+  chiudi();
+
+  const d = new Date(ts + cd * 1000);
+  return {
+    gioco, pal, avv, data: fmtData(d), ora: fmtOra(d), ts: d.getTime(),
+    cani: cani.slice(0, 6).map((x, i) => ({
+      corsia: i + 1, nome: corr(capit(x.nome)),
+      v: x.q[0], p2: x.q[1], p3: x.q[2], val: x.val
+    }))
+  };
+}
+function controllaScheda(s) {
+  const e = [], nomi = new Set();
+  if (!s.avv) e.push('Numero gara (Avv.) mancante: anche il canale sarà sbagliato');
+  if (s.cani.length !== 6) e.push(`Trovati ${s.cani.length} cani invece di 6`);
+  s.cani.forEach(c => {
+    if (!c.nome) e.push(`Corsia ${c.corsia}: nome mancante`);
+    else if (nomi.has(c.nome.toLowerCase())) e.push(`Nome doppio: ${c.nome}`);
+    else if (c.nome.split(' ').length > 2) e.push(`Corsia ${c.corsia}: nome sospetto (${c.nome})`);
+    nomi.add((c.nome || '').toLowerCase());
+    if ([c.v, c.p2, c.p3].some(q => !Number.isFinite(q))) e.push(`Corsia ${c.corsia}: quota mancante`);
+    else if (!(c.v >= c.p2 && c.p2 >= c.p3 && c.p3 >= 1)) e.push(`Corsia ${c.corsia}: quote incoerenti`);
+  });
+  const vs = s.cani.map(c => c.v).filter(Number.isFinite);
+  if (vs.length === 6) {
+    const min = Math.min(...vs);
+    if (!(min >= 1.5 && min <= 3.5)) e.push(`Quota del favorito insolita (${min})`);
+  }
+  return e;
+}
+function aggiungiScheda(s) {
+  s.id = `${s.gioco}|${s.data}|${s.avv}`;
+  s.fp = impronta(s);
+  if (schede.some(x => x.avv === s.avv && x.fp === s.fp && vicinoTs(x.ts, s.ts))) return 0;
+  const i = schede.findIndex(x => x.id === s.id);
+  if (i >= 0) {
+    s.trisM = s.trisM || schede[i].trisM; s.qT = s.qT || schede[i].qT; s.esito = undefined;
+    schede[i] = s; return 1;
+  }
+  schede.push(s); segnaNuovi(1); return 1;
+}
+function gestisciScheda(s) {
+  const e = controllaScheda(s);
+  if (e.length) { coda.push({ s, e }); return 0; }
+  delete s.testo; return aggiungiScheda(s);
+}
+function finisciLettura(ok) {
+  const ab = aggiornaAbbinamenti(); salvaTutto();
+  $('ocrStato').textContent = `✅ Salvate in automatico: ${ok} · Da controllare: ${coda.length} · Abbinate allo storico: ${ab.ok}`;
+  mostraEditor(); mostraRegistroLive();
+}
+function spezza(corpo) {
+  const re = /(LEVRIERI|GALOPPO)?\s*PAL\.?\s*\d{6,}/gi, inizi = [];
+  let r;
+  while ((r = re.exec(corpo)) !== null) inizi.push(r.index);
+  if (!inizi.length) inizi.push(0);
+  inizi[0] = 0;
+  return inizi.map((ini, i) => corpo.slice(ini, inizi[i + 1] ?? corpo.length));
+}
+function leggiPezzi(corpo, ts, foto) {
+  let ok = 0;
+  spezza(corpo).forEach(pezzo => {
+    const s = parseScheda(pezzo, ts, foto);
+    if (!s.cani.length) return;
+    s.testo = pezzo;
+    ok += gestisciScheda(s);
+  });
+  return ok;
+}
+function leggiSchedeTesto(txt) {
+  const parti = txt.split(/^### SCHEDA\s*/m).filter(p => p.trim());
+  let ok = 0;
+  parti.forEach(p => {
+    const nl = p.indexOf('\n'), prima = nl > 0 ? p.slice(0, nl) : p;
+    const m = prima.match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+    const ts = m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)).getTime() : Date.now();
+    ok += leggiPezzi(m ? p.slice(nl) : p, ts, false);
+  });
+  return ok;
+}
+function leggiSchedeDaTesto() {
+  const txt = $('testoSchede').value;
+  if (!txt.trim()) return alert('Incolla prima il testo.');
+  const ok = leggiSchedeTesto(txt);
+  $('testoSchede').value = '';
+  finisciLettura(ok);
 }
 
-async function prelevaDatiDaFoto(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const statusEl = document.getElementById('ocr-status');
-  const spinner = document.getElementById('spinner');
-
-  spinner.style.display = 'block';
-  statusEl.textContent = 'Preparazione analisi...';
-  
+// ----- lettura foto -----
+let worker = null;
+async function getWorker(statoId) {
+  if (!worker) {
+    $(statoId).textContent = 'Caricamento lettore foto (solo la prima volta)...';
+    worker = await Tesseract.createWorker('ita');
+    await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' });
+  }
+  return worker;
+}
+async function preparaFoto(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(2, 2200 / img.width);
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+  const g = cv.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, cv.width, cv.height);
+  const d = g.getImageData(0, 0, cv.width, cv.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    let y = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+    y = Math.max(0, Math.min(255, (y - 128) * 1.4 + 128));
+    p[i] = p[i + 1] = p[i + 2] = y;
+  }
+  g.putImageData(d, 0, 0);
+  return cv;
+}
+async function caricaFoto(ev) {
+  const files = [...ev.target.files]; ev.target.value = '';
+  if (!files.length) return;
   try {
-    const worker = await getTesseractWorker();
-    statusEl.textContent = 'Analisi immagine in corso...';
-    const { data: { text } } = await worker.recognize(file);
-    statusEl.textContent = 'Analisi completata. Estraggo i dati...';
-    analizzaEPopola(text);
-  } catch (error) {
-    console.error(error);
-    statusEl.textContent = 'Errore durante l\'analisi della foto.';
-    alert('Si è verificato un errore durante il riconoscimento del testo.');
-  } finally {
-    event.target.value = '';
-    spinner.style.display = 'none'; 
-    setTimeout(() => { statusEl.textContent = ''; }, 4000);
+    const w = await getWorker('ocrStato');
+    let ok = 0;
+    for (let i = 0; i < files.length; i++) {
+      $('ocrStato').textContent = `Lettura foto ${i + 1} di ${files.length}...`;
+      const { data: { text } } = await w.recognize(await preparaFoto(files[i]));
+      ok += leggiPezzi(text, files[i].lastModified, true);
+    }
+    finisciLettura(ok);
+  } catch (err) { console.error(err); $('ocrStato').textContent = '❌ Errore nella lettura delle foto.'; }
+}
+
+// ----- editor -----
+function mostraEditor() {
+  if (!coda.length) { $('editor').style.display = 'none'; return; }
+  const { s, e } = coda[0];
+  $('editor').style.display = 'block';
+  $('codaInfo').textContent = `(${coda.length} in coda)`;
+  $('eGioco').value = s.gioco || 'LEVRIERI'; $('eAvv').value = s.avv || '';
+  $('eData').value = s.data || ''; $('eOra').value = s.ora || '';
+  $('eTris').value = s.trisM ? s.trisM.join(' ') : ''; $('eQT').value = s.qT || '';
+  let h = '';
+  for (let i = 0; i < 6; i++) {
+    const c = s.cani[i] || {};
+    h += `<tr><td>${i + 1}</td><td><input class="n" id="en${i}" value="${esc(c.nome)}"></td>` +
+      ['v', 'p2', 'p3'].map(k => `<td><input class="q" id="e${k}${i}" value="${Number.isFinite(c[k]) ? c[k] : ''}"></td>`).join('') +
+      `<td><input class="q" id="eval${i}" value="${c.val ?? ''}"></td></tr>`;
   }
+  $('eBody').innerHTML = h;
+  $('eErrori').textContent = e.join(' · ');
+  $('eTesto').textContent = s.testo || '';
+}
+function salvaEditor() {
+  const it = coda[0]; if (!it) return;
+  const s = it.s;
+  const fpVecchio = impronta(s), avvVecchio = s.avv;
+  s.gioco = ($('eGioco').value.trim() || 'LEVRIERI').toUpperCase();
+  s.avv = parseInt($('eAvv').value) || null;
+  s.data = normData($('eData').value.trim()); s.ora = $('eOra').value.trim();
+  s.ts = tsDa(s.data, s.ora);
+  s.cani = [0, 1, 2, 3, 4, 5].map(i => ({
+    corsia: i + 1, nome: capit($('en' + i).value.trim()),
+    v: num($('ev' + i).value), p2: num($('ep2' + i).value), p3: num($('ep3' + i).value),
+    val: parseInt($('eval' + i).value) || null
+  }));
+  const e = controllaScheda(s).filter(x => !x.includes('nome sospetto'));
+  if (isNaN(s.ts) || !s.data) e.push('Data o ora non valide');
+  const tr = $('eTris').value.trim(), qt = $('eQT').value.trim();
+  if (tr) { s.trisM = leggiTris(tr); if (!s.trisM) e.push('Tris non valida (es. 2 3 4)'); }
+  if (qt) { s.qT = num(qt); if (!(s.qT > 1)) e.push('Quota tris non valida'); }
+  if (e.length) { $('eErrori').textContent = e.join(' · '); return; }
+  delete s.testo; aggiungiScheda(s); coda.shift();
+  live.forEach(L => { if (L.avv === avvVecchio && L.fp === fpVecchio) { L.avv = s.avv; L.fp = s.fp; L.ts = s.ts; L.data = s.data; L.ora = s.ora; } });
+  aggiornaAbbinamenti(); salvaTutto(); mostraEditor(); mostraRegistroLive();
+}
+function scartaEditor() { coda.shift(); mostraEditor(); }
+
+// ============================ RISULTATI A MANO ============================
+function salvaManuale() {
+  const data = normData($('mData').value.trim()), avv = parseInt($('mAvv').value);
+  const t = leggiTris($('mTris').value), qs = $('mQuota').value.trim(), q = num(qs);
+  if (!data || !avv || !t) return alert('Inserisci data, numero gara e tris (es. 2 3 4).');
+  if (qs && !(q > 1)) return alert('Quota tris non valida.');
+  manuali = manuali.filter(m => !(m.data === data && m.avv === avv));
+  manuali.push({ data, avv, tris: t, qT: qs ? q : null });
+  const n = applicaManuali(); salvaTutto(); mostraRegistroLive();
+  $('mEsito').textContent = n ? `✅ Avv.${avv} abbinato alla scheda.` : `⏳ Avv.${avv} salvato: si abbinerà quando carichi la scheda.`;
+  $('mAvv').value = ''; $('mTris').value = ''; $('mQuota').value = ''; $('mAvv').focus();
+}
+function salvaBlocco() {
+  const data = normData($('mData').value.trim());
+  if (!data) return alert('Data non valida.');
+  let ok = 0; const err = [];
+  $('mBlocco').value.split(/\r?\n/).forEach(riga => {
+    const l = riga.trim(); if (!l) return;
+    const n = l.replace(/,/g, '.').match(/\d+(\.\d+)?/g) || [];
+    const avv = parseInt(n[0]);
+    let tris, q;
+    if (n[1] && /^[1-6]{3}$/.test(n[1])) { tris = n[1].split('').map(Number); q = n[2] ? parseFloat(n[2]) : null; }
+    else { tris = n.slice(1, 4).map(Number); q = n[4] ? parseFloat(n[4]) : null; }
+    if (!avv || tris.length < 3 || new Set(tris).size < 3 || tris.some(c => c < 1 || c > 6) || (q !== null && !(q > 1))) { err.push(l); return; }
+    manuali = manuali.filter(m => !(m.data === data && m.avv === avv));
+    manuali.push({ data, avv, tris, qT: q }); ok++;
+  });
+  aggiornaAbbinamenti(); salvaTutto(); mostraRegistroLive();
+  $('mEsito').textContent = `✅ Salvati ${ok} risultati` + (err.length ? ` · ⚠️ righe non capite: ${err.join(' | ')}` : '');
+  if (!err.length) $('mBlocco').value = '';
+}
+function verificaConflitto(sc) { sc.conflitto = !!(sc.esito && sc.trisM && sc.esito.tris.join() !== sc.trisM.join()); }
+function applicaManuali() {
+  let n = 0;
+  manuali = manuali.filter(m => {
+    const sc = schede.find(s => s.data === m.data && s.avv === m.avv);
+    if (!sc) return true;
+    sc.trisM = m.tris; if (m.qT) sc.qT = m.qT; verificaConflitto(sc); n++;
+    return false;
+  });
+  return n;
 }
 
-function estraiDatiConNomiConosciuti(testoNormalizzato, nomiConosciuti) {
-    const nomiOrdinati = nomiConosciuti.sort((a, b) => b.length - a.length);
-    let cavalliPosizionati = [];
-    nomiOrdinati.forEach(nome => {
-        let startIndex = -1;
-        while ((startIndex = testoNormalizzato.indexOf(nome, startIndex + 1)) !== -1) {
-            cavalliPosizionati.push({ nome: nome, posizione: startIndex });
-        }
+// ============================ ABBINAMENTO ============================
+function coerente(sc, g) {
+  const c = n => sc.cani[n - 1], t = g.t;
+  if (!c(t[0]) || !c(t[1]) || !c(t[2])) return false;
+  const eq = (a, b) => Math.abs(a - b) < 0.011;
+  return eq(c(t[0]).v, g.v) && eq(c(t[0]).p2, g.q2[0]) && eq(c(t[1]).p2, g.q2[1]) &&
+         eq(c(t[0]).p3, g.q3[0]) && eq(c(t[1]).p3, g.q3[1]) && eq(c(t[2]).p3, g.q3[2]);
+}
+function abbina() {
+  let ok = 0, anom = 0;
+  const vicino = (g, sc) => vicinoTs(g.ts, sc.ts);
+  schede.forEach(sc => {
+    if (sc.esito) return;
+    const gi = g => !sc.gioco || !g.g || sc.gioco === g.g;
+    let g = storico.find(g => gi(g) && g.a === sc.avv && vicino(g, sc) && coerente(sc, g));
+    if (!g) g = storico.find(g => gi(g) && vicino(g, sc) && coerente(sc, g));
+    if (g) {
+      sc.esito = { tris: g.t, k: g.k }; sc.anomalia = false;
+      sc.data = g.d; sc.ora = g.o.slice(0, 5); sc.ts = g.ts; sc.id = `${sc.gioco}|${sc.data}|${sc.avv}`;
+      verificaConflitto(sc); ok++;
+    }
+    else if (storico.some(g => gi(g) && g.a === sc.avv && vicino(g, sc))) { sc.anomalia = true; anom++; }
+  });
+  return { ok, anom };
+}
+function aggiornaAbbinamenti() { const r = abbina(); applicaManuali(); return r; }
+
+// ============================ ANALISI ============================
+function filtra(arr) {
+  const gi = $('fGioco').value, pe = $('fPeriodo').value, ca = $('fCanale').value;
+  let a = arr.filter(x => (gi === 'TUTTI' || (x.g || x.gioco) === gi) &&
+    (ca === 'tutti' || String(canaleDi(x)) === ca)).sort((x, y) => x.ts - y.ts);
+  if (pe !== 'tutti') { const h = Math.floor(a.length / 2); a = pe === 'a' ? a.slice(0, h) : a.slice(h); }
+  return a;
+}
+function analisiStorico(G) {
+  const N = G.length;
+  if (!N) return '<p>Nessuna gara nello storico.</p>';
+  const fz = q => fascia(q, CONF.sogliaP3);
+  let html = '';
+  const cnt = {}; FASCE.forEach(f => cnt[f] = { p1: 0, p2: 0, p3: 0, top3: 0, sv: 0, s2: 0, s3: 0 });
+  G.forEach(g => {
+    const visti = new Set();
+    g.q3.map(fz).forEach((f, i) => {
+      const x = cnt[f]; x['p' + (i + 1)]++; x.top3++;
+      if (!visti.has(f)) { x.s3 += g.q3[i]; if (i < 2) x.s2 += g.q2[i]; visti.add(f); }
+      if (i === 0) x.sv += g.v;
     });
-    cavalliPosizionati.sort((a, b) => a.posizione - b.posizione);
-
-    let cavalliUnici = [];
-    if (cavalliPosizionati.length > 0) {
-        cavalliUnici.push(cavalliPosizionati[0]);
-        for (let i = 1; i < cavalliPosizionati.length; i++) {
-            let prev = cavalliUnici[cavalliUnici.length - 1];
-            let current = cavalliPosizionati[i];
-            if (current.posizione >= prev.posizione && current.posizione < prev.posizione + prev.nome.length) continue;
-            cavalliUnici.push(current);
-        }
-    }
-
-    let datiCavalli = [];
-    cavalliUnici.forEach((cavallo, index) => {
-        if (datiCavalli.length >= NUM_CORSIE) return;
-        const inizioRicerca = cavallo.posizione + cavallo.nome.length;
-        const fineRicerca = (index + 1 < cavalliUnici.length) ? cavalliUnici[index + 1].posizione : testoNormalizzato.length;
-        const bloccoDiTesto = testoNormalizzato.substring(inizioRicerca, fineRicerca);
-        const matchQuota = bloccoDiTesto.match(/\b\d{1,2}[.,]\d{1,2}\b/);
-        if (matchQuota) {
-            datiCavalli.push({
-                nome: cavallo.nome,
-                quota: parseFloat(matchQuota[0].replace(',', '.'))
-            });
-        }
-    });
-    return datiCavalli;
-}
-
-function estraiDatiConRegex(testoNormalizzato) {
-    const dati = [];
-    const regex = /([a-zA-Z\s'.]+?)\s+(\d{1,2}[.,]\d{1,2})\b/g;
-    let match;
-    while ((match = regex.exec(testoNormalizzato)) !== null) {
-        const nome = capitalize(match[1].trim());
-        const quota = parseFloat(match[2].replace(',', '.'));
-        if (nome.length > 2 && !isNaN(quota) && nome.split(' ').length < 4) {
-             dati.push({ nome, quota });
-        }
-    }
-    return dati;
-}
-
-function analizzaEPopola(testo) {
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    const nomiConosciuti = Array.from(new Set(gare.flatMap(g => g.nomi || []).map(nome => capitalize(nome.trim()))));
-    const testoNormalizzato = testo.replace(/(\r\n|\n|\r)/gm, " ").replace(/\s+/g, " ");
-
-    let datiCavalli = [];
-
-    if (nomiConosciuti.length > 0) {
-        datiCavalli = estraiDatiConNomiConosciuti(testoNormalizzato, nomiConosciuti);
-    }
-
-    if (datiCavalli.length < NUM_CORSIE) {
-        const datiDaRegex = estraiDatiConRegex(testoNormalizzato);
-        const nomiGiaTrovati = new Set(datiCavalli.map(c => c.nome.toLowerCase()));
-        
-        datiDaRegex.forEach(cavalloRegex => {
-            if (!nomiGiaTrovati.has(cavalloRegex.nome.toLowerCase())) {
-                datiCavalli.push(cavalloRegex);
-            }
-        });
-    }
-
-    if (datiCavalli.length === 0) {
-        alert("Nessun dato valido trovato nel testo. Prova a formattarlo come '1 NomeCavallo 12.34 2 AltroCavallo 5.67...'");
-        return;
-    }
-
-    pulisciTabella(1);
-    datiCavalli.slice(0, NUM_CORSIE).forEach((cavallo, index) => {
-        const corsia = index + 1;
-        document.getElementById(`nome1_${corsia}`).value = cavallo.nome;
-        document.getElementById(`quota1_${corsia}`).value = cavallo.quota.toFixed(2);
-    });
-
-    if (datiCavalli.length > 0) {
-        alert(`✅ Dati di ${datiCavalli.length} cavalli inseriti! Avvio l'analisi...`);
-        eseguiAnalisi();
-        document.getElementById('datiIncollati').value = '';
-    }
-}
-
-// =================================================================================
-// === GESTIONE DATI GARA (SALVATAGGIO E VALIDAZIONE) ===
-// =================================================================================
-function getGaraData(index) {
-  const cavalli = [];
-  let valid = true;
-  let errore = "";
-  const nomiInputs = document.querySelectorAll(`#gara${index} input[name^="cavallo"]`);
-  const quoteInputs = document.querySelectorAll(`#gara${index} input[name^="quota"]`);
-  const nomiSet = new Set();
-
-  document.querySelectorAll(`#gara${index} input`).forEach(el => el.style.border = '1px solid #ccc');
-
-  nomiInputs.forEach((input, i) => {
-    const quotaInput = quoteInputs[i];
-    const nome = capitalize(input.value.trim());
-    const quotaStr = quotaInput.value.trim();
-    const quota = parseFloat(quotaStr);
-
-    if (!nome) {
-      valid = false; errore = "Nome cavallo mancante";
-      input.style.border = "2px solid red";
-    } else if (nomiSet.has(nome.toLowerCase())) {
-      valid = false; errore = `Nome duplicato: ${nome}`;
-      input.style.border = "2px solid red";
-    } else if (isNaN(quota) || quota <= 0) {
-      valid = false; errore = `Quota non valida per ${nome}`;
-      quotaInput.style.border = "2px solid red";
-    } else {
-      nomiSet.add(nome.toLowerCase());
-      cavalli.push({ nome, quota: parseFloat(quota.toFixed(2)), corsia: i + 1 });
+  });
+  html += tabella('Fasce di quota: chi arriva e quanto avrebbe reso',
+    ['Fascia', '1°', '2°', '3°', 'Vince', 'Nei primi 2', 'Podi ogni 100 gare', 'Resa vincente', 'Resa piazz. 2', 'Resa piazz. 3'],
+    FASCE.map(f => {
+      const x = cnt[f], r = f === 'F' || f === 'S';
+      return [NOME_F[f], x.p1, x.p2, x.p3, pct(x.p1, N), pct(x.p1 + x.p2, N), (100 * x.top3 / N).toFixed(0),
+        r ? resa(x.sv, N) : '—', r ? resa(x.s2, N) : '—', r ? resa(x.s3, N) : '—'];
+    }),
+    'Resa = guadagno o perdita in % giocando quella fascia in TUTTE le gare (una giocata per gara). Per il 2° favorito è indicativa. Fascia stimata dalla quota piazzato su 3.');
+  const pat = {};
+  G.forEach(g => { const k = g.q3.map(q => CORTO_F[fz(q)]).join(' - '); pat[k] = (pat[k] || 0) + 1; });
+  html += tabella('Tris per fasce (le 15 più frequenti)', ['Sequenza', 'Volte', '%'],
+    Object.entries(pat).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => [k, n, pct(n, N)]));
+  const cor = [...Array(7)].map(() => ({ v: 0, t3: 0, o3: 0 }));
+  G.forEach(g => { cor[g.t[0]].v++; g.t.forEach((c, i) => { cor[c].t3++; if (fz(g.q3[i]) === 'O') cor[c].o3++; }); });
+  const totO = cor.reduce((a, c) => a + c.o3, 0);
+  html += tabella('Corsie', ['Corsia', 'Vittorie', '% (atteso 16.7%)', 'Podi', '% (atteso 50%)', 'Sfavoriti a podio', 'Quota sul totale sfavoriti (atteso 16.7%)'],
+    [1, 2, 3, 4, 5, 6].map(i => {
+      const c = cor[i];
+      return [i, c.v, pct(c.v, N) + segnale(c.v, N, 1 / 6), c.t3, pct(c.t3, N) + segnale(c.t3, N, 0.5),
+        c.o3, pct(c.o3, totO) + segnale(c.o3, totO, 1 / 6)];
+    }));
+  const ore = {};
+  let totFv = 0, totO3 = 0;
+  G.forEach(g => {
+    const h = parseInt(g.o), o = ore[h] = ore[h] || { n: 0, fv: 0, f3: 0, o3: 0, sv: 0 };
+    const f = g.q3.map(fz); o.n++;
+    if (f[0] === 'F') { o.fv++; o.sv += g.v; totFv++; }
+    if (f.includes('F')) o.f3++;
+    if (f.includes('O')) { o.o3++; totO3++; }
+  });
+  const pF = totFv / N, pO = totO3 / N;
+  html += tabella('Fasce orarie', ['Ora', 'Gare', 'Favorito vince', 'Favorito a podio', 'Almeno 1 sfavorito a podio', 'Resa favorito vincente'],
+    Object.keys(ore).map(Number).sort((a, b) => a - b).map(h => {
+      const o = ore[h];
+      return [`${pad(h)}:00`, o.n, pct(o.fv, o.n) + segnale(o.fv, o.n, pF), pct(o.f3, o.n),
+        pct(o.o3, o.n) + segnale(o.o3, o.n, pO), resa(o.sv, o.n)];
+    }),
+    `Media generale: favorito vince ${pct(totFv, N)}, almeno uno sfavorito a podio ${pct(totO3, N)}. Le frecce confrontano ogni ora con la media.`);
+  const seq = { si: { n: 0, k: 0 }, no: { n: 0, k: 0 }, sf: { n: 0, k: 0 } };
+  const perG = {};
+  G.forEach(g => { const key = g.g + '|' + g.p + '|' + canaleDi(g); (perG[key] = perG[key] || []).push(g); });
+  Object.values(perG).forEach(L => {
+    L.sort((a, b) => a.ts - b.ts);
+    for (let i = 1; i < L.length; i++) {
+      if (L[i].ts - L[i - 1].ts > 15 * 60e3) continue;
+      const pr = fz(L[i - 1].q3[0]), cu = fz(L[i].q3[0]) === 'F';
+      const b = pr === 'F' ? seq.si : seq.no; b.n++; if (cu) b.k++;
+      if (pr === 'O') { seq.sf.n++; if (cu) seq.sf.k++; }
     }
   });
-
-  return { cavalli, valid, errore };
+  html += tabella('Gare consecutive (stesso canale): il favorito vince…', ['Situazione', 'Casi', 'Favorito vince'],
+    [['…dopo una vittoria del favorito', seq.si.n, pct(seq.si.k, seq.si.n) + segnale(seq.si.k, seq.si.n, pF)],
+     ['…dopo una sconfitta del favorito', seq.no.n, pct(seq.no.k, seq.no.n) + segnale(seq.no.k, seq.no.n, pF)],
+     ['…dopo la vittoria di uno sfavorito', seq.sf.n, pct(seq.sf.k, seq.sf.n) + segnale(seq.sf.k, seq.sf.n, pF)]],
+    'Se il generatore è onesto, le tre percentuali sono simili alla media generale.');
+  return html;
 }
-
-function salvaGara(index) {
-  const { cavalli, valid, errore } = getGaraData(index);
-  if (!valid || cavalli.length !== NUM_CORSIE) {
-    alert(`Errore: ${errore}.\nCompila tutti i 6 campi con dati validi prima di salvare.`);
-    return;
+function analisiSchede(S) {
+  let html = '';
+  let tot = 0, ug = 0;
+  S.forEach(s => s.cani.forEach(c => { if (c.v && c.p3) { tot++; if (fascia(c.v, CONF.sogliaV) === fascia(c.p3, CONF.sogliaP3)) ug++; } }));
+  if (tot) html += `<p class="piccolo">Verifica soglie: la fascia stimata dal piazzato su 3 coincide con quella reale nel ${pct(ug, tot)} dei casi (${tot} cani). Se è sotto il 90%, dimmelo e aggiustiamo le soglie.</p>`;
+  const gr = {};
+  S.forEach(s => (gr[s.fp] = gr[s.fp] || []).push(s));
+  const rip = Object.values(gr).filter(x => x.length > 1);
+  if (rip.length) html += tabella(`Gare identiche ripetute (${rip.length})`, ['Favorito', 'Volte', 'Risultati'],
+    rip.map(x => {
+      const f = x[0].cani.reduce((a, c) => c.v < a.v ? c : a, x[0].cani[0]);
+      return [`${esc(f.nome)} (${f2(f.v)})`, x.length, x.map(s => { const t = trisFinale(s);
+        return `${s.data} Avv.${s.avv}: ${t ? t.join('-') : 'in attesa'}${s.qT ? ' (Q ' + s.qT + ')' : ''}`; }).join('<br>')];
+    }));
+  const C = S.filter(s => trisFinale(s) && s.cani.length === 6);
+  if (!C.length) return html + '<p>Nessuna scheda con tris per ora.</p>';
+  const prob = s => { const inv = s.cani.map(c => 1 / c.v), sm = inv.reduce((a, b) => a + b, 0); return { p: inv.map(x => x / sm), sm }; };
+  const ordina = s => [...s.cani.keys()].sort((a, b) => s.cani[a].v - s.cani[b].v || a - b);
+  const rk = [...Array(6)].map(() => ({ n: 0, att: 0, v: 0, t3: 0 }));
+  const nm = {}, vl = {}, tipo = { N: { n: 0, m: 0, att: 0, v: 0 }, L: { n: 0, m: 0, att: 0, v: 0 } };
+  C.forEach(s => {
+    const { p, sm } = prob(s), ord = ordina(s), tr = trisFinale(s);
+    const T = tipo[Math.max(...s.cani.map(c => c.v)) < 10 ? 'L' : 'N'];
+    T.n++; T.m += sm - 1; T.att += p[ord[0]];
+    if (tr[0] === s.cani[ord[0]].corsia) T.v++;
+    ord.forEach((ci, r) => {
+      const c = s.cani[ci], vinto = tr[0] === c.corsia, podio = tr.includes(c.corsia);
+      const R = rk[r]; R.n++; R.att += p[ci]; if (vinto) R.v++; if (podio) R.t3++;
+      const X = nm[c.nome] = nm[c.nome] || { n: 0, att: 0, v: 0, t3: 0, f: {} };
+      X.n++; X.att += p[ci]; if (vinto) X.v++; if (podio) X.t3++;
+      const fz = fascia(c.v, CONF.sogliaV); X.f[fz] = (X.f[fz] || 0) + 1;
+      if (c.val) { const V = vl[c.val] = vl[c.val] || { n: 0, att: 0, v: 0 }; V.n++; V.att += p[ci]; if (vinto) V.v++; }
+    });
+  });
+  html += tabella(`Tipo di gara (${C.length} schede con tris)`, ['Tipo', 'Gare', 'Margine medio banco', 'Favorito: vittorie attese', 'Favorito: vittorie reali'],
+    [['Normale (sfavorito ≥ 10)', tipo.N], ['Tutti lì lì (sfavorito < 10)', tipo.L]].map(([nome, T]) =>
+      [nome, T.n, T.n ? (100 * T.m / T.n).toFixed(1) + '%' : '-', pct(T.att, T.n), pct(T.v, T.n) + segnale(T.v, T.n, T.n ? T.att / T.n : 0)]));
+  html += tabella('Rango per quota: attese contro reali', ['Rango', 'Gare', 'Vittorie attese', 'Vittorie reali', 'Podi reali'],
+    rk.map((R, i) => [i + 1, R.n, pct(R.att, R.n), pct(R.v, R.n) + segnale(R.v, R.n, R.n ? R.att / R.n : 0), pct(R.t3, R.n)]),
+    'Rango 1 = favorito, 6 = il più sfavorito. Attese = probabilità della quota, ripulita dal margine del banco.');
+  const TQ = C.filter(s => s.qT);
+  if (TQ.length) {
+    const pt = {};
+    TQ.forEach(s => {
+      const { p } = prob(s), ord = ordina(s), rango = {};
+      ord.forEach((ci, r) => rango[ci] = r + 1);
+      for (const i of ord) for (const j of ord) for (const k of ord) {
+        if (i === j || j === k || i === k) continue;
+        const key = `${rango[i]}-${rango[j]}-${rango[k]}`;
+        const P = pt[key] = pt[key] || { att: 0, v: 0, inc: 0 };
+        P.att += p[i] * (p[j] / (1 - p[i])) * (p[k] / (1 - p[i] - p[j]));
+      }
+      const key = trisFinale(s).map(c => rango[c - 1]).join('-');
+      pt[key].v++; pt[key].inc += s.qT;
+    });
+    const N = TQ.length;
+    const righe = Object.entries(pt).filter(([, P]) => P.v > 0).sort((a, b) => b[1].v - a[1].v).slice(0, 25)
+      .map(([k, P]) => [k, P.v, P.att.toFixed(1) + segnale(P.v, N, P.att / N), (P.inc / P.v).toFixed(2), resa(P.inc, N)]);
+    html += tabella(`Resa reale della tris per ranghi (${N} gare con quota tris)`,
+      ['Ranghi (1°-2°-3°)', 'Uscite reali', 'Uscite attese', 'Quota media pagata', 'Resa giocandola sempre'], righe,
+      'Es. "2-1-3" = vince il 2° in quota, secondo il favorito, terzo il 3° in quota. Resa positiva = avrebbe guadagnato. Conta solo se resta positiva anche nella seconda metà dei dati.');
   }
-
-  let gare = JSON.parse(localStorage.getItem("gare") || "[]");
-  const nomi = cavalli.map(c => c.nome);
-  const quote = cavalli.map(c => c.quota.toFixed(2));
-  
-  const garaEsatta = gare.find(g => 
-    JSON.stringify(g.nomi.map(n=>capitalize(n))) === JSON.stringify(nomi) && 
-    JSON.stringify(g.quote.map(q => parseFloat(q).toFixed(2))) === JSON.stringify(quote)
-  );
-
-  if (garaEsatta) {
-    let msg = `⚠️ Questa gara esiste già.\nTris salvate:\n` + garaEsatta.tris.map(t => `→ ${getArrivoArray(t).join(',')} (Q: ${t.quota})`).join("\n");
-    if (confirm(msg + `\n\nVuoi aggiungere un'altra tris a questa gara?`)) {
-      let trisInput = prompt("Inserisci nuova tris vincente (es. 1,4,5):");
-      const arrivo = trisInput ? trisInput.split(',').map(Number).filter(n => n > 0 && n <= NUM_CORSIE) : [];
-      if (arrivo.length !== 3) return alert("Formato tris non valido.");
-      let quotaTris = prompt("Quota tris (es. 18.5):");
-      if (!quotaTris || isNaN(parseFloat(quotaTris))) return alert("Quota non valida.");
-      garaEsatta.tris.push({ arrivo, quota: quotaTris });
-      localStorage.setItem("gare", JSON.stringify(gare));
-      alert("Nuova tris aggiunta.");
-    }
-    return;
-  }
-
-  let trisInput = prompt("Inserisci la tris vincente per questa nuova gara (es. 1,4,5):");
-  const arrivo = trisInput ? trisInput.split(',').map(Number).filter(n => n > 0 && n <= NUM_CORSIE) : [];
-  if (arrivo.length !== 3) return alert("Formato tris non valido.");
-  let quotaTris = prompt("Inserisci la quota della tris (es. 18.5):");
-  if (!quotaTris || isNaN(parseFloat(quotaTris))) return alert("Quota non valida.");
-
-  gare.push({ nomi, quote, tris: [{ arrivo, quota: quotaTris }] });
-  localStorage.setItem("gare", JSON.stringify(gare));
-  alert("✅ Gara salvata con successo.");
-}
-
-// =================================================================================
-// === GESTIONE ARCHIVIO (IMPORT/EXPORT, BACKUP) ===
-// =================================================================================
-setInterval(() => {
-  const gare = localStorage.getItem("gare");
-  if (gare) localStorage.setItem("backup_gare", gare);
-}, 60000);
-
-function exportBackup() {
-  const data = localStorage.getItem("gare") || "[]";
-  const blob = new Blob([data], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `gare_backup_${new Date().toISOString().slice(0, 10)}.json`;
-  link.click();
-}
-
-function importaBackup(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      const dati = JSON.parse(e.target.result);
-      if (Array.isArray(dati)) {
-        localStorage.setItem("gare", JSON.stringify(dati));
-        alert("Backup importato con successo.");
-      } else { alert("Formato file non valido."); }
-    } catch { alert("Errore nella lettura del file."); }
-  };
-  reader.readAsText(file);
-}
-
-function unisciBackup(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        try {
-            const gareImportate = JSON.parse(e.target.result);
-            if (!Array.isArray(gareImportate)) {
-                return alert("Errore: Il file di backup non è nel formato corretto.");
-            }
-            let gareAttuali = JSON.parse(localStorage.getItem("gare") || "[]");
-            let nuoveGareAggiunte = 0;
-            let trisAggiunte = 0;
-            gareImportate.forEach(garaDaImportare => {
-                const firmaImportata = JSON.stringify({
-                    nomi: garaDaImportare.nomi.map(n => capitalize(n)),
-                    quote: garaDaImportare.quote.map(q => parseFloat(q).toFixed(2))
-                });
-                const garaEsistente = gareAttuali.find(g => JSON.stringify({
-                    nomi: g.nomi.map(n => capitalize(n)),
-                    quote: g.quote.map(q => parseFloat(q).toFixed(2))
-                }) === firmaImportata);
-                if (garaEsistente) {
-                    (garaDaImportare.tris || []).forEach(trisImportata => {
-                        const arrivoImportato = JSON.stringify(getArrivoArray(trisImportata).sort());
-                        const trisEsistente = garaEsistente.tris.some(t => 
-                            JSON.stringify(getArrivoArray(t).sort()) === arrivoImportato
-                        );
-                        if (!trisEsistente) {
-                            garaEsistente.tris.push(trisImportata);
-                            trisAggiunte++;
-                        }
-                    });
-                } else {
-                    gareAttuali.push(garaDaImportare);
-                    nuoveGareAggiunte++;
-                }
-            });
-            if (nuoveGareAggiunte > 0 || trisAggiunte > 0) {
-                localStorage.setItem("gare", JSON.stringify(gareAttuali));
-                alert(`Integrazione completata!\n- Nuove gare aggiunte: ${nuoveGareAggiunte}\n- Tris aggiunte a gare esistenti: ${trisAggiunte}\n\nTotale gare ora: ${gareAttuali.length}.`);
-            } else {
-                alert("Nessuna nuova gara o tris da aggiungere. L'archivio è già aggiornato.");
-            }
-        } catch (error) {
-            alert("Errore nella lettura o nell'analisi del file di backup.");
-            console.error(error);
-        }
-    };
-    reader.readAsText(file);
-}
-
-function exportCSV() {
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    if (gare.length === 0) return alert("Nessuna gara da esportare.");
-    let csv = "GaraID;Vincitore;Secondo;Terzo;QuotaTris;CorsiaCavallo;NomeCavallo;QuotaCavallo\n";
-    gare.forEach((g, idx) => {
-        g.tris.forEach(t => {
-            const arrivo = getArrivoArray(t);
-            g.nomi.forEach((nome, i) => {
-                csv += `${idx + 1};${arrivo[0] || ''};${arrivo[1] || ''};${arrivo[2] || ''};${t.quota};${i + 1};"${nome}";${g.quote[i]}\n`;
-            });
-        });
+  html += tabella('Valutazione a stelle (a parità di quota)', ['Stelle', 'Cani', 'Vittorie attese', 'Vittorie reali', 'Differenza'],
+    Object.keys(vl).sort().map(k => { const V = vl[k]; return [k + '/5', V.n, V.att.toFixed(1), V.v, (V.v - V.att).toFixed(1)]; }));
+  const righeNomi = Object.entries(nm).filter(([, X]) => X.n >= CONF.minGareNome)
+    .sort((a, b) => (b[1].v - b[1].att) - (a[1].v - a[1].att))
+    .map(([nome, X]) => {
+      const fp = Object.entries(X.f).sort((a, b) => b[1] - a[1])[0][0];
+      return [esc(nome), NOME_F[fp], X.n, X.att.toFixed(1), X.v, (X.v - X.att > 0 ? '+' : '') + (X.v - X.att).toFixed(1), X.t3];
     });
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `gare_export_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-}
-
-function cancellaTutto() {
-    if (confirm("Sicuro di voler eliminare TUTTE le gare? Questa azione è irreversibile.")) {
-        localStorage.removeItem("gare");
-        alert("Archivio gare eliminato.");
-        document.getElementById("report").textContent = "";
-    }
-}
-
-function eliminaGaraPopup() {
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    if (gare.length === 0) return alert("Nessuna gara salvata.");
-    const id = prompt(`Inserisci il numero ID della gara da eliminare (1-${gare.length}):`);
-    if (!id || isNaN(id)) return;
-    const index = parseInt(id, 10) - 1;
-    if (index < 0 || index >= gare.length) return alert("ID fuori intervallo.");
-    const gara = gare[index];
-    const conferma = confirm(`Vuoi davvero eliminare la gara #${id}?\n(${gara.nomi.join(', ')})`);
-    if (!conferma) return;
-    gare.splice(index, 1);
-    localStorage.setItem("gare", JSON.stringify(gare));
-    alert(`Gara #${id} eliminata.`);
-}
-
-function eliminaTrisSingolaPopup() {
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    if (gare.length === 0) return alert("Nessuna gara salvata.");
-    const id = prompt(`Inserisci l'ID della gara da cui eliminare una tris (1-${gare.length}):`);
-    if (!id || isNaN(id)) return;
-    const index = parseInt(id, 10) - 1;
-    if (isNaN(index) || index < 0 || index >= gare.length) return alert("ID fuori intervallo.");
-    const gara = gare[index];
-    if (!Array.isArray(gara.tris) || gara.tris.length <= 1) {
-        return alert("Questa gara ha solo una o nessuna tris, non è possibile eliminare.");
-    }
-    const listaTris = gara.tris.map((t, i) => `${i + 1}: ${getArrivoArray(t).join(',')} (Q: ${t.quota})`).join("\n");
-    const scelta = prompt(`Tris salvate nella gara #${id}:\n${listaTris}\n\nInserisci il numero della tris da eliminare:`);
-    const trisIndex = parseInt(scelta, 10) - 1;
-    if (isNaN(trisIndex) || trisIndex < 0 || trisIndex >= gara.tris.length) return alert("Indice non valido.");
-    gara.tris.splice(trisIndex, 1);
-    localStorage.setItem("gare", JSON.stringify(gare));
-    alert("Tris eliminata.");
-}
-
-// =================================================================================
-// === FUNZIONALITÀ DI RICERCA E VISUALIZZAZIONE ===
-// =================================================================================
-function cercaGara() {
-    const ricerca = prompt("Inserisci nome cavallo o quota da cercare:");
-    if (!ricerca) return;
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    const needle = ricerca.toLowerCase();
-    const risultati = gare.filter(g => 
-        g.nomi.some(n => n.toLowerCase().includes(needle)) || 
-        g.quote.some(q => String(q).includes(needle))
-    );
-    if (risultati.length === 0) return alert("Nessuna gara trovata.");
-    let report = `Trovate ${risultati.length} gare:\n\n`;
-    risultati.forEach((g, i) => {
-        report += `--- Gara Trovata #${i+1} ---\n`;
-        g.nomi.forEach((n, idx) => { report += `Corsia ${idx+1}: ${n} (Quota: ${g.quote[idx]})\n`; });
-        report += `Tris: ${g.tris.map(t => `${getArrivoArray(t).join(',')} (Q: ${t.quota})`).join(' | ')}\n\n`;
-    });
-    mostraReport(report);
-}
-
-function mostraTutteGare() {
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    if (gare.length === 0) return alert("Nessuna gara salvata.");
-    let report = `ARCHIVIO COMPLETO (${gare.length} gare):\n\n`;
-    gare.forEach((g, i) => {
-        report += `--- Gara Salvata #${i+1} ---\n`;
-        g.nomi.forEach((n, idx) => { report += `Corsia ${idx+1}: ${n} (Quota: ${g.quote[idx]})\n`; });
-        report += `Tris: ${g.tris.map(t => `${getArrivoArray(t).join(',')} (Q: ${t.quota})`).join(' | ')}\n\n`;
-    });
-    mostraReport(report);
-}
-
-function setupAutocomplete() {
-    const inputs = document.querySelectorAll("input.nome");
-    const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-    const cavalli = new Set();
-    gare.forEach(g => Array.isArray(g.nomi) && g.nomi.forEach(n => cavalli.add(capitalize(n))));
-
-    inputs.forEach(input => {
-        input.addEventListener("input", function() {
-            closeLists();
-            const val = this.value;
-            if (!val) return;
-            const list = document.createElement("div");
-            list.setAttribute("class", "autocomplete-items");
-            this.parentNode.appendChild(list);
-            [...cavalli].forEach(nome => {
-                if (nome.toLowerCase().startsWith(val.toLowerCase())) {
-                    const div = document.createElement("div");
-                    div.innerHTML = `<strong>${nome.substr(0, val.length)}</strong>${nome.substr(val.length)}`;
-                    div.addEventListener("click", () => { this.value = nome; closeLists(); });
-                    list.appendChild(div);
-                }
-            });
-        });
-    });
-    document.addEventListener("click", (e) => {
-        if (!e.target.matches('input.nome')) {
-            closeLists();
-        }
-    });
-}
-
-function closeLists() {
-    document.querySelectorAll(".autocomplete-items").forEach(el => el.remove());
-}
-
-function startVoiceInput() {
-    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
-        return alert("Riconoscimento vocale non supportato dal browser.");
-    }
-    const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
-    recognition.lang = "it-IT";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = function(event) {
-        const result = event.results[0][0].transcript;
-        const righe = result.split(/virgola|e|,/i).map(r => r.trim()).filter(Boolean);
-        righe.forEach((riga, i) => {
-            if (i >= NUM_CORSIE) return;
-            const parts = riga.split(" ");
-            if (parts.length < 2) return;
-            const nome = capitalize(parts.slice(0, -1).join(" ").trim());
-            const quota = parseFloat(parts[parts.length - 1].replace(",", ".").trim());
-            if (!nome || !isFinite(quota) || quota <= 0) return;
-            const inputNome = document.getElementById(`nome1_${i + 1}`);
-            const inputQuota = document.getElementById(`quota1_${i + 1}`);
-            if (inputNome && inputQuota) { inputNome.value = nome; inputQuota.value = quota.toFixed(2); }
-        });
-        eseguiAnalisi();
-    };
-    recognition.onerror = e => alert(`Errore nella dettatura: ${e.error}`);
-    recognition.start();
-}
-
-
-// =================================================================================
-// === MOTORE DI ANALISI "AI" ===
-// =================================================================================
-function getRaceArchetype(cavalli) {
-    if (!cavalli || cavalli.length < NUM_CORSIE) return "Dati Insufficienti";
-    
-    const quotes = cavalli.map(c => c.quota);
-    const sortedQuotes = [...quotes].sort((a, b) => a - b);
-    
-    const favorito1 = sortedQuotes[0];
-    const favorito2 = sortedQuotes[1];
-    const favorito3 = sortedQuotes[2];
-    const gap1e2 = favorito2 - favorito1;
-
-    // Pattern Specifici (non-mischia) vengono controllati per primi
-    if (favorito1 > 3.50) return "Gara Incognita";
-    if (favorito1 < 2.27 && gap1e2 > 3.0) return "Dominatore Assoluto";
-    if (favorito1 < 2.40 && gap1e2 < 1.0 && (favorito3 - favorito2) > 2.0) return "Duello";
-
-    // --- NUOVA LOGICA DI DIVISIONE DELLA MISCHIA ---
-    const contendenti = quotes.filter(q => q < 7.0);
-    if (contendenti.length >= 4) {
-        if (contendenti.length >= 5) {
-            return "Mischia Pura (5+ Contendenti)";
-        }
-        if (contendenti.length === 4 && sortedQuotes[4] > 10.0) {
-            return "Mischia - Gruppo di Testa (4)";
-        }
-        if (favorito1 < 3.5) {
-            return "Mischia - Falso Favorito";
-        }
-        return "Mischia Competitiva";
-    }
-    // --- FINE NUOVA LOGICA ---
-
-    if (favorito1 < 2.32 && gap1e2 <= 3.0) return "Favorito Conteso";
-    if (favorito3 < 7.0 && quotes.filter(q => q > 15).length >= 2) return "Gara Polarizzata";
-
-    return "Gara Standard";
-}
-
-function trovaGareSimiliEAnalizza(cavalli, gare) {
-    const out = [];
-    const archetipoCorrente = getRaceArchetype(cavalli);
-    if(archetipoCorrente === "Dati Insufficienti") return "";
-
-    const favoritoCorrente = cavalli.reduce((fav, c) => (c.quota < fav.quota ? c : fav), cavalli[0]);
-    const quotaFavoritoCorrente = favoritoCorrente.quota;
-
-    const gareSimili = gare.filter(g => {
-        const cavalliStorici = g.nomi.map((nome, i) => ({ nome, quota: parseFloat(g.quote[i]) }));
-        if (cavalliStorici.length < NUM_CORSIE || cavalliStorici.some(c => isNaN(c.quota))) return false;
-        if (getRaceArchetype(cavalliStorici) !== archetipoCorrente) return false;
-        const favoritoStorico = cavalliStorici.sort((a,b)=>a.quota-b.quota)[0];
-        return Math.abs(favoritoStorico.quota - quotaFavoritoCorrente) / quotaFavoritoCorrente <= 0.20;
-    });
-    
-    out.push("🔎 ANALISI COMPARATIVA SPECIFICA");
-    out.push("-----------------------------------");
-
-    if (gareSimili.length < 10) {
-        out.push("Non ci sono abbastanza gare storiche simili per un'analisi specifica affidabile.");
-        return out.join('\n');
-    }
-    
-    // --- LOGICA DI SOTTO-GRUPPO per "Mischia - Gruppo di Testa" ---
-    let campioneFinale = gareSimili;
-    let nomeSottoGruppo = "";
-
-    if (archetipoCorrente === "Mischia - Gruppo di Testa (4)") {
-        const cavalliOrdinati = [...cavalli].sort((a,b) => a.quota - b.quota);
-        const spreadAttuale = cavalliOrdinati[3].quota - cavalliOrdinati[0].quota;
-        
-        const spreadsStorici = gareSimili.map(g => {
-            const quoteStoriche = g.quote.map(Number).sort((a,b) => a-b);
-            return quoteStoriche[3] - quoteStoriche[0];
-        }).sort((a,b) => a-b);
-        const medianaSpread = spreadsStorici[Math.floor(spreadsStorici.length / 2)];
-
-        if (spreadAttuale <= medianaSpread) {
-            nomeSottoGruppo = "Gruppo Compatto";
-            campioneFinale = gareSimili.filter(g => (g.quote.map(Number).sort((a,b) => a-b)[3] - g.quote.map(Number).sort((a,b) => a-b)[0]) <= medianaSpread);
-        } else {
-            nomeSottoGruppo = "Gruppo Gerarchico";
-            campioneFinale = gareSimili.filter(g => (g.quote.map(Number).sort((a,b) => a-b)[3] - g.quote.map(Number).sort((a,b) => a-b)[0]) > medianaSpread);
-        }
-    }
-    // --- FINE LOGICA SOTTO-GRUPPO ---
-
-    if (nomeSottoGruppo) {
-         out.push(`Questa gara rientra nel sotto-scenario "${nomeSottoGruppo}".`);
-         out.push(`Ho trovato ${campioneFinale.length} gare storiche con questa dinamica esatta.`);
-    } else {
-        out.push(`Ho trovato ${campioneFinale.length} gare storiche molto simili (stesso archetipo e quota favorito).`);
-    }
-    out.push("Ecco i risultati specifici per questo pattern:");
-
-    let podiFavorito = 0, vittorieFavorito = 0, podiSfavorito = 0;
-
-    campioneFinale.forEach(g => {
-        const cavalliStorici = g.nomi.map((nome, i) => ({ nome, quota: parseFloat(g.quote[i]), corsia: i + 1 }));
-        const favoritoStorico = cavalliStorici.sort((a,b) => a.quota - b.quota)[0];
-        
-        g.tris.forEach(t => {
-            const arrivo = getArrivoArray(t);
-            if (arrivo.includes(favoritoStorico.corsia)) podiFavorito++;
-            if (arrivo[0] === favoritoStorico.corsia) vittorieFavorito++;
-            if (arrivo.some(corsia => cavalliStorici[corsia-1] && cavalliStorici[corsia-1].quota > 15)) podiSfavorito++;
-        });
-    });
-
-    const totaleTrisAnalizzate = campioneFinale.reduce((sum, g) => sum + g.tris.length, 0);
-    if(totaleTrisAnalizzate > 0) {
-        out.push(`- ANDAMENTO FAVORITO: Ha vinto solo nel ${((vittorieFavorito / totaleTrisAnalizzate) * 100).toFixed(0)}% dei casi.`);
-        out.push(`- SUCCESSO SFAVORITI: La probabilità di un outsider (>15) a podio è del ${((podiSfavorito / totaleTrisAnalizzate) * 100).toFixed(0)}%.`);
-    } else {
-        out.push("- Nessun dato storico sui risultati per questo gruppo.");
-    }
-
-    return out.join('\n');
-}
-
-function caricaStoricoCavalli(cavalli, gare) {
-    const nomiTarget = new Set(cavalli.map(c => c.nome.toLowerCase()));
-    const storico = {};
-    nomiTarget.forEach(n => {
-        storico[n] = { nome: capitalize(n), totali: 0, podi: 0, quote: [], corsie: [] };
-    });
-    gare.forEach(g => {
-        if (!g.tris || !g.nomi || !g.quote) return;
-        const trisCorsie = new Set((g.tris || []).flatMap(t => getArrivoArray(t)));
-        g.nomi.forEach((nome, i) => {
-            const nomeLower = nome.toLowerCase();
-            if (nomiTarget.has(nomeLower)) {
-                storico[nomeLower].totali++;
-                storico[nomeLower].quote.push(parseFloat(g.quote[i]));
-                storico[nomeLower].corsie.push(i + 1);
-                if (trisCorsie.has(i + 1)) {
-                    storico[nomeLower].podi++;
-                }
-            }
-        });
-    });
-    const statistiche = Object.values(storico).map(s => {
-        const percPodio = s.totali > 0 ? (s.podi / s.totali) * 100 : 0;
-        const quotaMedia = s.quote.length > 0 ? (s.quote.reduce((a, b) => a + b, 0) / s.quote.length).toFixed(2) : 'N/D';
-        return { ...s, percentualePodio: percPodio, quotaMedia: quotaMedia };
-    });
-    return { statistiche };
-}
-
-function getCavalliConScore(cavalli, gare) {
-    const storico = caricaStoricoCavalli(cavalli, gare).statistiche;
-    return cavalli.map(c => {
-        const s = storico.find(s => s.nome.toLowerCase() === c.nome.toLowerCase());
-        const percPodio = s ? s.percentualePodio : 0;
-        const scoreQuota = (1 / c.quota) * 50;
-        const score = (percPodio * PESO_STORICO) + (scoreQuota * PESO_QUOTA); 
-        return { ...c, score };
-    });
-}
-
-function analizzaSinergiaCorsie(cavalliConScore, gare) {
-    const out = [];
-    const archetipoCorrente = getRaceArchetype(cavalliConScore);
-    if(archetipoCorrente === "Dati Insufficienti") return "";
-
-    const gareSimili = gare.filter(g => {
-        const cavalliStorici = g.nomi.map((nome, i) => ({ nome, quota: parseFloat(g.quote[i]) }));
-        return cavalliStorici.length === NUM_CORSIE && !cavalliStorici.some(c => isNaN(c.quota)) && getRaceArchetype(cavalliStorici) === archetipoCorrente;
-    });
-    
-    const affinityCounts = {};
-    gareSimili.forEach(g => {
-        (g.tris || []).forEach(t => {
-            const corsie = getArrivoArray(t).sort((a, b) => a - b);
-            if (corsie.length === 3) {
-                const pairs = [`${corsie[0]}-${corsie[1]}`, `${corsie[0]}-${corsie[2]}`, `${corsie[1]}-${corsie[2]}`];
-                pairs.forEach(p => { affinityCounts[p] = (affinityCounts[p] || 0) + 1; });
-            }
-        });
-    });
-    
-    if (Object.keys(affinityCounts).length === 0) return "";
-    
-    const maxAffinity = Math.max(...Object.values(affinityCounts));
-    if (maxAffinity === 0) return "";
-
-    const sinergie = [];
-    for (let i = 1; i <= NUM_CORSIE; i++) {
-        for (let j = i + 1; j <= NUM_CORSIE; j++) {
-            const cavalloA = cavalliConScore.find(c => c.corsia === i);
-            const cavalloB = cavalliConScore.find(c => c.corsia === j);
-            if (!cavalloA || !cavalloB) continue;
-
-            const key = `${i}-${j}`;
-            const histAffinity = affinityCounts[key] || 0;
-            const normalizedHistAffinity = (histAffinity / maxAffinity) * 100;
-
-            const scoreCavalli = (cavalloA.score + cavalloB.score) / 2;
-            
-            const punteggioSinergia = (normalizedHistAffinity * 0.4) + (scoreCavalli * 0.6);
-
-            sinergie.push({
-                label: `Corsie ${i}-${j} (${cavalloA.nome} - ${cavalloB.nome})`,
-                punteggio: punteggioSinergia
-            });
-        }
-    }
-
-    out.push(`🎯 SINERGIA CORSIE (Analisi Contestuale)`);
-    out.push(`-----------------------------------`);
-    out.push(`Basato sull'archetipo "${archetipoCorrente}" e la forza dei cavalli odierni:`);
-    sinergie.sort((a, b) => b.punteggio - a.punteggio).slice(0, 3).forEach(s => {
-        out.push(`- ${s.label}: Punteggio Sinergia: ${s.punteggio.toFixed(1)}`);
-    });
-
-    return out.join('\n');
-}
-
-function analisiAIAvanzata(cavalli, gare) {
-    const archetipo = getRaceArchetype(cavalli);
-    const analisiComparativa = trovaGareSimiliEAnalizza(cavalli, gare);
-    const cavalliConScore = getCavalliConScore(cavalli, gare);
-    const trisAI = [...cavalliConScore].sort((a, b) => b.score - a.score).slice(0, 3);
-    const analisiSinergia = analizzaSinergiaCorsie(cavalliConScore, gare);
-    
-    let out = [];
-    const sommaQuote = cavalli.reduce((sum, c) => sum + c.quota, 0);
-    const favorito = cavalli.reduce((fav, c) => (c.quota < fav.quota ? c : fav), cavalli[0]);
-    
-    out.push("📊 INQUADRAMENTO GARA");
-    out.push("===================================");
-    out.push(`Archetipo: ${archetipo}`);
-    out.push(`Somma Quote: ${sommaQuote.toFixed(2)}`);
-    out.push(`Favorito: ${favorito.nome} (Q: ${favorito.quota})`);
-    out.push("");
-
-    if (analisiComparativa) {
-        out.push(analisiComparativa);
-        out.push("");
-    }
-    
-    if (analisiSinergia) {
-        out.push(analisiSinergia);
-        out.push("");
-    }
-
-    out.push("📜 RENDIMENTO STORICO INDIVIDUALE");
-    out.push("-----------------------------------");
-    const storico = caricaStoricoCavalli(cavalli, gare).statistiche;
-    storico.sort((a,b) => b.percentualePodio - a.percentualePodio).forEach(s => {
-        if (s.totali > 0) {
-            out.push(`- ${s.nome}: ${s.podi} podi su ${s.totali} gare (${s.percentualePodio.toFixed(1)}%)`);
-        }
-    });
-    out.push("");
-
-    if (trisAI.length === 3) {
-        out.push("🏆 SUGGERIMENTO TRIS AI");
-        out.push("-----------------------------------");
-        const nomiTris = trisAI.map(c => c.nome);
-        out.push(`COMBINAZIONE CONSIGLIATA: ${nomiTris.join(', ')}`);
-        out.push("");
-    }
-    
-    out.push("💡 SINTESI STRATEGICA");
-    out.push("-----------------------------------");
-    out.push(`- Gara di tipo "${archetipo}". L'analisi comparativa offre le probabilità più specifiche per questo scenario.`);
-    const favStorico = storico.find(s=>s.nome === favorito.nome);
-    if(favStorico && favStorico.percentualePodio > 65) {
-        out.push(`- Il favorito (${favorito.nome}) ha uno storico individuale solido. Confrontare con l'andamento dei favoriti nell'analisi comparativa.`);
-    } else {
-        out.push(`- Il favorito (${favorito.nome}) non ha uno storico schiacciante. Affidarsi ai dati comparativi e di sinergia.`);
-    }
-
-    return out.join('\n');
-}
-
-
-// =================================================================================
-// === INIZIALIZZAZIONE E GESTORI DI EVENTI ===
-// =================================================================================
-function getCavalliFromInput() {
-  const cavalli = [];
-  for (let i = 1; i <= NUM_CORSIE; i++) {
-    const nome = capitalize((document.getElementById(`nome1_${i}`)?.value || "").trim());
-    const quotaVal = (document.getElementById(`quota1_${i}`)?.value || "0").trim();
-    const quota = parseFloat(quotaVal);
-    if (nome && isFinite(quota) && quota > 0) {
-        cavalli.push({ nome, quota, corsia: i });
-    }
-  }
-  return cavalli;
+  html += tabella(`Nomi (almeno ${CONF.minGareNome} gare)`, ['Nome', 'Fascia', 'Gare', 'Vittorie attese', 'Vittorie reali', 'Differenza', 'Podi'],
+    righeNomi, 'In cima: i nomi che vincono più delle loro quote. Credibili solo con molte gare e se restano in cima anche nella seconda metà.');
+  return html;
 }
 function eseguiAnalisi() {
-  const gare = JSON.parse(localStorage.getItem("gare") || "[]");
-  if (gare.length < 20) { 
-    mostraReport("ℹ️ Archivio troppo piccolo. Salva almeno 20 gare per abilitare l'analisi AI avanzata.");
-    return;
-  }
-  const cavalli = getCavalliFromInput();
-  if (cavalli.length !== NUM_CORSIE) {
-    const report = document.getElementById("report");
-    if(!report.textContent.startsWith("ℹ️")) {
-        report.textContent = "In attesa di dati completi per i 6 cavalli...";
-    }
-    return;
-  }
-  const risultato = analisiAIAvanzata(cavalli, gare);
-  mostraReport(risultato);
-  aggiornaBadgeOrario();
+  const G = filtra(storico), S = filtra(schede);
+  $('analisi').innerHTML =
+    `<h3>Dallo storico (${G.length} gare)</h3>` + analisiStorico(G) +
+    `<h3>Dalle schede (${S.length})</h3>` + analisiSchede(S);
 }
-function startAIWatcher() {
-  const inputs = document.querySelectorAll("#gara1 input");
-  let timeoutId = null;
-  function checkInputs() {
-    clearTimeout(timeoutId);
-    timeoutId = setTimeout(() => {
-        eseguiAnalisi();
-    }, 1500); 
-  }
-  inputs.forEach(input => {
-    input.addEventListener("input", checkInputs);
+
+// ============================ CERVELLO ============================
+function preparaStorico() {
+  const G = storico.filter(g => g.g === 'LEVRIERI').slice().sort((a, b) => a.ts - b.ts);
+  const ultimo = {};
+  return G.map(g => {
+    const grp = g.g + '|' + g.p + '|' + canaleDi(g), pr = ultimo[grp];
+    ultimo[grp] = g;
+    return {
+      ts: g.ts, ora: parseInt(g.o), v: g.v, vB: fascia(g.v, CONF.sogliaV),
+      b3: g.q3.map(q => fascia(q, CONF.sogliaP3)), q3: g.q3,
+      prevB: (pr && g.ts - pr.ts <= 15 * 60e3) ? fascia(pr.v, CONF.sogliaV) : null
+    };
   });
 }
-function aggiornaBadgeOrario() {
-  const ora = new Date();
-  const orario = ora.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  let badge = document.getElementById("badgeAI");
-  if (!badge) {
-    badge = document.createElement("div");
-    badge.id = "badgeAI";
-    const reportDiv = document.getElementById("report");
-    reportDiv.insertAdjacentElement("beforebegin", badge);
-  }
-  badge.textContent = "AI aggiornata alle " + orario;
+function preparaSchede() {
+  const C = schede.filter(s => s.gioco === 'LEVRIERI' && trisFinale(s) && s.cani.length === 6).slice().sort((a, b) => a.ts - b.ts);
+  const visti = {};
+  return C.map(s => {
+    const tr = trisFinale(s), rango = {};
+    const inv = s.cani.map(c => 1 / c.v), sm = inv.reduce((a, b) => a + b, 0);
+    [...s.cani.keys()].sort((a, b) => s.cani[a].v - s.cani[b].v || a - b).forEach((ci, r) => rango[ci] = r + 1);
+    const prec = visti[s.fp] || null; visti[s.fp] = tr;
+    return {
+      ts: s.ts, tipo: Math.max(...s.cani.map(c => c.v)) < 10 ? 'L' : 'N',
+      cani: s.cani.map((c, i) => ({ nome: c.nome, corsia: c.corsia, v: c.v, p3: c.p3, val: c.val, prob: inv[i] / sm,
+        rango: rango[i], banda: fascia(c.v, CONF.sogliaV), vinto: tr[0] === c.corsia, podio: tr.includes(c.corsia) })),
+      pattern: tr.map(c => rango[c - 1]).join('-'), qT: s.qT || null, tris: tr, trisPrec: prec
+    };
+  });
 }
-window.addEventListener("DOMContentLoaded", function() {
-  inizializzaTabella();
-  setupAutocomplete();
-  startAIWatcher();
-});
+const favV = x => [[x.v, x.vB === 'F']];
+const favP3 = x => { const i = x.b3.indexOf('F'); return [[i >= 0 ? x.q3[i] : 0, i >= 0]]; };
+const cb = (x, filtro, t) => x.cani.filter(filtro).map(d => t === 'v' ? [d.v, d.vinto] : [d.p3, d.podio]);
+const favL = (x, t) => { const d = x.cani.find(c => c.rango === 1); return d ? [{ tipo: t, corsie: [d.corsia], quota: t === 'v' ? d.v : d.p3 }] : []; };
+const caniL = (x, filtro, t) => x.cani.filter(filtro).map(d => ({ tipo: t, corsie: [d.corsia], quota: t === 'v' ? d.v : d.p3 }));
+
+function catalogo(nomi) {
+  const R = [], add = (id, fam, desc, fonte, f, live) => R.push({ id, fam, desc, fonte, f, live });
+  add('h-all-v', 1, 'Favorito vincente, tutte le ore', 'S', favV, x => favL(x, 'v'));
+  add('h-all-p', 1, 'Favorito piazzato su 3, tutte le ore', 'S', favP3, x => favL(x, 'p'));
+  for (let h = 0; h < 24; h++) {
+    add(`h${h}-v`, 1, `Favorito vincente alle ${pad(h)}`, 'S', x => x.ora === h ? favV(x) : [], x => x.ora === h ? favL(x, 'v') : []);
+    add(`h${h}-p`, 1, `Favorito piazzato su 3 alle ${pad(h)}`, 'S', x => x.ora === h ? favP3(x) : [], x => x.ora === h ? favL(x, 'p') : []);
+  }
+  for (let c = 1; c <= 6; c++) for (const b of FASCE) for (const t of ['v', 'p']) {
+    const fil = d => d.corsia === c && d.banda === b;
+    add(`c${c}${b}${t}`, 2, `${NOME_F[b]} in corsia ${c}: ${GIOCATA[t]}`, 'C', x => cb(x, fil, t), x => caniL(x, fil, t));
+  }
+  for (const b of FASCE) for (const t of ['v', 'p'])
+    add(`s${b}${t}`, 3, `Dopo la vittoria di un ${NOME_F[b].toLowerCase()}: favorito ${GIOCATA[t]}`, 'S',
+      x => x.prevB === b ? (t === 'v' ? favV(x) : favP3(x)) : [], x => x.prevB === b ? favL(x, t) : []);
+  for (const tp of ['N', 'L']) for (let r = 1; r <= 6; r++) for (const t of ['v', 'p']) {
+    const fil = d => d.rango === r;
+    add(`t${tp}${r}${t}`, 4, `Gara ${tp === 'L' ? 'lì lì' : 'normale'}: rango ${r} ${GIOCATA[t]}`, 'C',
+      x => x.tipo === tp ? cb(x, fil, t) : [], x => x.tipo === tp ? caniL(x, fil, t) : []);
+  }
+  nomi.forEach(n => { for (const t of ['v', 'p']) {
+    const fil = d => d.nome === n;
+    add(`n:${n}:${t}`, 5, `${esc(n)}: ${GIOCATA[t]}`, 'C', x => cb(x, fil, t), x => caniL(x, fil, t));
+  } });
+  for (let s = 1; s <= 5; s++) for (const b of FASCE) for (const t of ['v', 'p']) {
+    const fil = d => d.val === s && d.banda === b;
+    add(`v${s}${b}${t}`, 6, `${NOME_F[b]} con ${s} stelle: ${GIOCATA[t]}`, 'C', x => cb(x, fil, t), x => caniL(x, fil, t));
+  }
+  for (let i = 1; i <= 6; i++) for (let j = 1; j <= 6; j++) for (let k = 1; k <= 6; k++) {
+    if (i === j || j === k || i === k) continue;
+    const key = `${i}-${j}-${k}`;
+    add(`p${key}`, 7, `Tris ranghi ${key}`, 'C', x => x.qT ? [[x.qT, x.pattern === key]] : [],
+      x => [{ tipo: 't', corsie: key.split('-').map(r => x.cani.find(d => d.rango === +r).corsia) }]);
+  }
+  add('id-rip', 8, 'Gara identica: gioca la tris uscita la volta prima', 'C',
+    x => (x.qT && x.trisPrec) ? [[x.qT, x.trisPrec.join() === x.tris.join()]] : [],
+    x => x.trisPrec ? [{ tipo: 't', corsie: x.trisPrec }] : []);
+  return R;
+}
+function costruisciCatalogo(C) {
+  const freq = {}; C.forEach(x => x.cani.forEach(d => freq[d.nome] = (freq[d.nome] || 0) + 1));
+  return catalogo(Object.keys(freq).filter(n => freq[n] >= 30));
+}
+function calcola(r) {
+  const n = r.length; let S = 0, S2 = 0;
+  for (const x of r) { S += x; S2 += x * x; }
+  const media = n ? S / n : 0;
+  const varr = n > 1 ? Math.max(0, (S2 / n - media * media) * n / (n - 1)) : 0;
+  const z = n > 1 && varr > 0 ? (media - 1) / Math.sqrt(varr / n) : 0;
+  return { n, resa: n ? (media - 1) * 100 : 0, z };
+}
+function statistiche(regola, items, dopo, finestra) {
+  let r = [];
+  for (const x of items) {
+    if (dopo != null && x.ts <= dopo) continue;
+    for (const [q, w] of regola.f(x)) r.push(w ? q : 0);
+  }
+  if (finestra) r = r.slice(-finestra);
+  const s = calcola(r);
+  if (r.length > 1) {
+    let iMax = 0; for (let i = 1; i < r.length; i++) if (r[i] > r[iMax]) iMax = i;
+    s.resaNoMax = calcola(r.slice(0, iMax).concat(r.slice(iMax + 1))).resa;
+  }
+  return s;
+}
+const zSoglia = nRegole => Math.max(CERV.zScoperta, Math.sqrt(2 * Math.log(Math.max(1, nRegole) * 20)));
+function scarta(st, motivo) { st.stato = 'scartata'; st.motivo = motivo; st.dataFine = Date.now(); }
+function aggiornaCervello() {
+  const S = preparaStorico(), C = preparaSchede();
+  const R = costruisciCatalogo(C);
+  const zS = zSoglia(R.length);
+  const fine = { S: S.length ? S[S.length - 1].ts : 0, C: C.length ? C[C.length - 1].ts : 0 };
+  const cambi = [];
+  R.forEach(r => {
+    const items = r.fonte === 'S' ? S : C;
+    if (!items.length) return;
+    const st = cervello[r.id];
+    const minS = r.fam === 5 ? CERV.minNomi : CERV.minScoperta;
+    const minP = r.fam === 5 ? CERV.minNomi : CERV.minProva;
+    if (!st) {
+      const a = statistiche(r, items, null);
+      if (a.n >= minS && a.resa > 0 && (a.resaNoMax ?? -1) > 0 && a.z >= zS) {
+        cervello[r.id] = { fam: r.fam, desc: r.desc, stato: 'prova', nata: fine[r.fonte], dataNascita: Date.now(), scoperta: a, prova: { n: 0, resa: 0, z: 0 } };
+        cambi.push(`🧪 Nuova regola in prova: ${r.desc} (resa ${a.resa.toFixed(1)}% su ${a.n} giocate)`);
+      }
+      return;
+    }
+    if (st.stato === 'scartata') return;
+    const p = statistiche(r, items, st.nata); st.prova = p; st.desc = r.desc;
+    if (st.stato === 'prova') {
+      if (p.n >= CERV.uccidiPresto && p.z <= -2) { scarta(st, `Nettamente in perdita sulle gare nuove (resa ${p.resa.toFixed(1)}%)`); cambi.push(`❌ Scartata: ${r.desc}`); }
+      else if (p.n >= minP) {
+        if (p.resa > 0 && (p.resaNoMax ?? -1) > 0 && p.z >= CERV.zProva) { st.stato = 'confermata'; cambi.push(`✅ Confermata: ${r.desc} (resa ${p.resa.toFixed(1)}% su ${p.n} giocate nuove)`); }
+        else { scarta(st, `Non ha retto su ${p.n} giocate nuove (resa ${p.resa.toFixed(1)}%)`); cambi.push(`❌ Scartata: ${r.desc}`); }
+      }
+    } else if (st.stato === 'confermata') {
+      const w = statistiche(r, items, st.nata, CERV.finestra);
+      if (p.resa <= 0) { scarta(st, `Era confermata ma ora è in perdita (resa ${p.resa.toFixed(1)}%)`); cambi.push(`❌ Scartata: ${r.desc}`); }
+      else if (w.n >= CERV.minFinestra && w.resa <= 0) { scarta(st, `In perdita sulle ultime ${w.n} giocate (resa ${w.resa.toFixed(1)}%)`); cambi.push(`❌ Scartata: ${r.desc}`); }
+    }
+  });
+  salvaChiave('lv_cervello', cervello);
+  $('cervelloInfo').textContent = `Dati usati: ${S.length} gare di storico, ${C.length} schede con tris (${C.filter(x => x.qT).length} con quota tris). Regole controllate: ${R.length} · soglia z per entrare in prova: ${zS.toFixed(1)}.`;
+  return cambi;
+}
+function mostraCervello(cambi) {
+  const regole = Object.values(cervello);
+  const conta = {}; Object.keys(IPOTESI).forEach(f => conta[f] = { prova: 0, confermata: 0, scartata: 0 });
+  regole.forEach(r => { if (conta[r.fam]) conta[r.fam][r.stato]++; });
+  let h = '';
+  if (cambi && cambi.length) h += `<pre>${cambi.map(esc).join('\n')}</pre>`;
+  h += tabella('Le 8 ipotesi', ['#', 'Ipotesi', '🧪 In prova', '✅ Confermate', '❌ Scartate'],
+    Object.entries(IPOTESI).map(([f, n]) => [f, n, conta[f].prova, conta[f].confermata, conta[f].scartata]));
+  const att = regole.filter(r => r.stato !== 'scartata').sort((a, b) => (a.stato === 'confermata' ? 0 : 1) - (b.stato === 'confermata' ? 0 : 1));
+  h += att.length
+    ? tabella('Regole attive', ['Stato', 'Regola', 'Alla scoperta', 'Sulle gare nuove', 'Nata il'],
+        att.map(r => [r.stato === 'confermata' ? '✅ Confermata' : '🧪 In prova', r.desc, fmtS(r.scoperta), fmtS(r.prova), new Date(r.dataNascita).toLocaleDateString('it-IT')]))
+    : '<p>Nessuna regola attiva: per ora nessun segnale abbastanza forte. È il risultato normale in un gioco con margine del banco.</p>';
+  const sc = regole.filter(r => r.stato === 'scartata').sort((a, b) => (b.dataFine || 0) - (a.dataFine || 0)).slice(0, 30);
+  if (sc.length) h += tabella('Regole scartate (ultime 30)', ['Regola', 'Motivo', 'Scartata il'],
+    sc.map(r => [r.desc, r.motivo, new Date(r.dataFine).toLocaleDateString('it-IT')]));
+  $('cervelloOut').innerHTML = h;
+}
+function azzeraCervello() {
+  if (!confirm('Azzerare il cervello? Tutte le regole (anche quelle scartate) verranno dimenticate. I dati delle gare restano.')) return;
+  cervello = {}; salvaChiave('lv_cervello', cervello); mostraCervello(aggiornaCervello());
+}
+
+// ============================ GIOCO LIVE ============================
+function itemLive(s) {
+  const rango = {};
+  [...s.cani.keys()].sort((a, b) => s.cani[a].v - s.cani[b].v || a - b).forEach((ci, r) => rango[ci] = r + 1);
+  const inv = s.cani.map(c => 1 / c.v), sm = inv.reduce((a, b) => a + b, 0);
+  const fp = impronta(s);
+  const prec = schede.filter(x => x.fp === fp && !(x.avv === s.avv && vicinoTs(x.ts, s.ts)) && trisFinale(x)).sort((a, b) => b.ts - a.ts)[0];
+  const ultima = storico.filter(g => g.g === 'LEVRIERI' && canaleDi(g) === canale(s.avv) && g.ts < s.ts && s.ts - g.ts <= 15 * 60e3).pop();
+  return {
+    ts: s.ts, ora: parseInt(s.ora), tipo: Math.max(...s.cani.map(c => c.v)) < 10 ? 'L' : 'N', margine: sm - 1,
+    cani: s.cani.map((c, i) => ({ nome: c.nome, corsia: c.corsia, v: c.v, p2: c.p2, p3: c.p3, val: c.val,
+      prob: inv[i] / sm, rango: rango[i], banda: fascia(c.v, CONF.sogliaV) })),
+    trisPrec: prec ? trisFinale(prec) : null, prevB: ultima ? fascia(ultima.v, CONF.sogliaV) : null
+  };
+}
+function trisProbabili(x, n) {
+  const out = [], C = x.cani;
+  for (const a of C) for (const b of C) for (const c of C) {
+    if (a === b || b === c || a === c) continue;
+    out.push({ corsie: [a.corsia, b.corsia, c.corsia], pr: a.prob * (b.prob / (1 - a.prob)) * (c.prob / (1 - a.prob - b.prob)) });
+  }
+  return out.sort((u, v) => v.pr - u.pr).slice(0, n);
+}
+function statNomi(C) {
+  const st = {};
+  C.forEach(x => x.cani.forEach(d => { const s = st[d.nome] = st[d.nome] || { n: 0, v: 0, att: 0 }; s.n++; s.att += d.prob; if (d.vinto) s.v++; }));
+  return st;
+}
+function regoleLive(x, R) {
+  const out = { conf: [], prova: [] };
+  R.forEach(r => {
+    const st = cervello[r.id];
+    if (!st || st.stato === 'scartata') return;
+    const cat = st.stato === 'confermata' ? 'conf' : 'prova';
+    r.live(x).forEach(b => out[cat].push({ cat, desc: r.desc, tipo: b.tipo, corsie: b.corsie, quota: b.quota, stat: st.prova }));
+  });
+  return out;
+}
+function descGiocata(g, x) {
+  const nome = c => esc((x.cani.find(d => d.corsia === c) || {}).nome || '?');
+  if (g.tipo === 't') return `Tris ${g.corsie.join('-')} (${g.corsie.map(nome).join(', ')})`;
+  return `${g.tipo === 'v' ? 'Vincente' : 'Piazzato su 3'}: corsia ${g.corsie[0]} – ${nome(g.corsie[0])} @ ${f2(g.quota)}`;
+}
+function schedaLiveHtml(s, e, R, ns) {
+  let h = `<h3>Avv.${s.avv ?? '?'} · Canale ${s.avv ? canale(s.avv) : '?'} · ore ${s.ora}</h3>`;
+  if (e.length) h += `<p class="ko">⚠️ ${e.map(esc).join(' · ')}: correggila in "1. Schede" (scheda da controllare).</p>`;
+  if (!(s.cani.length === 6 && s.cani.every(c => c.v > 1 && c.p3 >= 1))) return h;
+  const x = itemLive(s);
+  h += `<p>Tipo: <b>${x.tipo === 'L' ? 'Tutti lì lì' : 'Normale'}</b> · Margine del banco sul vincente: <b>${(100 * x.margine).toFixed(1)}%</b></p>`;
+  h += tabella('I cani', ['Corsia', 'Nome', 'Vincente', 'Piazz. 2', 'Piazz. 3', 'Prob. vittoria', 'Rango', 'Stelle', 'Nel database'],
+    x.cani.map(d => { const st = ns[d.nome];
+      return [d.corsia, esc(d.nome), f2(d.v), f2(d.p2), f2(d.p3), (100 * d.prob).toFixed(1) + '%', d.rango, d.val ?? '-',
+        st ? `${st.n} gare · ${st.v} vittorie (attese ${st.att.toFixed(1)})` : 'mai visto']; }));
+  const tp = trisProbabili(x, 5);
+  h += tabella('Tris più probabili secondo le quote', ['Tris', 'Cani', 'Probabilità', 'Quota "giusta"'],
+    tp.map(t => [t.corsie.join('-'), t.corsie.map(c => esc(x.cani.find(d => d.corsia === c).nome)).join(', '), (100 * t.pr).toFixed(1) + '%', (1 / t.pr).toFixed(1)]),
+    'Sono solo le quote tradotte in probabilità: il banco le conosce e le paga meno del giusto. Non sono un vantaggio.');
+  if (x.trisPrec) h += `<p>🔁 Questa gara è <b>identica</b> a una già vista: quella volta è uscita la tris <b>${x.trisPrec.join('-')}</b>.</p>`;
+  const rl = regoleLive(x, R);
+  if (rl.conf.length) h += tabella('✅ Giocate suggerite (regole confermate dal cervello)', ['Giocata', 'Regola', 'Sulle gare nuove'],
+    rl.conf.map(g => [descGiocata(g, x), g.desc, fmtS(g.stat)]));
+  if (rl.prova.length) h += tabella('🧪 Regole ancora in prova (NON affidabili)', ['Giocata', 'Regola', 'Sulle gare nuove'],
+    rl.prova.map(g => [descGiocata(g, x), g.desc, fmtS(g.stat)]));
+  if (!rl.conf.length) h += `<p class="ko">Nessuna giocata con vantaggio dimostrato per questa gara. Per quanto sappiamo, qualsiasi giocata qui ha valore atteso negativo: se giochi, fallo con una cifra che puoi permetterti di perdere.</p>`;
+  else h += `<p class="ok">Le regole confermate hanno retto sulle gare nuove, ma non sono una garanzia: controlla nel Registro come stanno andando.</p>`;
+  const fav = x.cani.find(d => d.rango === 1), fp = impronta(s);
+  const sugg = [
+    { cat: 'prob', desc: 'Tris più probabile', tipo: 't', corsie: tp[0].corsie },
+    { cat: 'prob', desc: 'Favorito vincente', tipo: 'v', corsie: [fav.corsia], quota: fav.v },
+    ...rl.conf.map(g => ({ cat: 'conf', desc: g.desc, tipo: g.tipo, corsie: g.corsie, quota: g.quota })),
+    ...rl.prova.map(g => ({ cat: 'prova', desc: g.desc, tipo: g.tipo, corsie: g.corsie, quota: g.quota }))
+  ];
+  live = live.filter(L => !(L.avv === s.avv && L.fp === fp && vicinoTs(L.ts, s.ts)));
+  live.push({ avv: s.avv, fp, data: s.data, ora: s.ora, ts: s.ts, sugg });
+  return h;
+}
+function analizzaLive(txt, ts, foto) {
+  const C = preparaSchede(), R = costruisciCatalogo(C), ns = statNomi(C);
+  const trovate = [];
+  spezza(txt).forEach(pz => {
+    const s = parseScheda(pz, ts, foto);
+    if (s.cani.length !== 6) return;
+    s.testo = pz;
+    const e = controllaScheda(s);
+    if (e.length) coda.push({ s, e }); else { delete s.testo; aggiungiScheda(s); }
+    trovate.push({ s, e });
+  });
+  aggiornaAbbinamenti();
+  if (!trovate.length) {
+    $('liveOut').innerHTML = `<p class="ko">Non ho trovato una gara completa (6 cani con le quote).</p><details open><summary class="piccolo">Testo letto</summary><pre>${esc(txt)}</pre></details>`;
+    salvaTutto(); mostraEditor(); return;
+  }
+  trovate.sort((a, b) => a.s.ts - b.s.ts);
+  $('liveOut').innerHTML = trovate.map(({ s, e }) => schedaLiveHtml(s, e, R, ns)).join('<hr>') +
+    `<details><summary class="piccolo">Testo letto</summary><pre>${esc(txt)}</pre></details>`;
+  salvaTutto(); mostraEditor(); mostraRegistroLive();
+}
+async function liveFoto(ev) {
+  const files = [...ev.target.files]; ev.target.value = '';
+  if (!files.length) return;
+  try {
+    const w = await getWorker('liveStato');
+    let testo = '';
+    for (let i = 0; i < files.length; i++) {
+      $('liveStato').textContent = `Lettura foto ${i + 1} di ${files.length}...`;
+      const { data: { text } } = await w.recognize(await preparaFoto(files[i]));
+      testo += '\n' + text;
+    }
+    $('liveStato').textContent = '';
+    analizzaLive(testo, files[files.length - 1].lastModified, true);
+  } catch (err) { console.error(err); $('liveStato').textContent = '❌ Errore nella lettura della foto.'; }
+}
+function liveTesto() {
+  const t = $('liveTesto').value;
+  if (!t.trim()) return alert('Incolla prima il testo della pagina gare.');
+  analizzaLive(t, Date.now(), false);
+  $('liveTesto').value = '';
+}
+function mostraRegistroLive() {
+  const NOMI = { conf: '✅ Regole confermate', prova: '🧪 Regole in prova', prob: '📈 Più probabile (nessun vantaggio)' };
+  const R = {}; Object.keys(NOMI).forEach(k => R[k] = { n: 0, v: 0, inc: 0, ign: 0 });
+  const righe = [];
+  const breve = g => g.tipo === 't' ? `Tris ${g.corsie.join('-')}` : `${g.tipo === 'v' ? 'Vincente' : 'Piazz.3'} ${g.corsie[0]}`;
+  live.slice().sort((a, b) => b.ts - a.ts).forEach(L => {
+    const sc = schede.find(s => s.avv === L.avv && s.fp === L.fp && vicinoTs(s.ts, L.ts)), tr = sc && trisFinale(sc);
+    const esiti = L.sugg.map(g => {
+      if (!tr) return '⏳';
+      const X = R[g.cat]; let won, q;
+      if (g.tipo === 't') {
+        won = tr.join() === g.corsie.join();
+        if (!sc.qT) { X.ign++; return won ? '✅ (manca quota tris)' : '❌'; }
+        q = sc.qT;
+      } else if (g.tipo === 'v') { won = tr[0] === g.corsie[0]; q = g.quota; }
+      else { won = tr.includes(g.corsie[0]); q = g.quota; }
+      X.n++; if (won) { X.v++; X.inc += q; }
+      return won ? '✅' : '❌';
+    });
+    if (righe.length < 20) righe.push([`${L.data} ${L.ora}`, `${L.avv} (C${canale(L.avv)})`, tr ? tr.join('-') : '⏳ in attesa',
+      L.sugg.map((g, i) => `${esiti[i]} ${{ conf: '✅', prova: '🧪', prob: '📈' }[g.cat]} ${breve(g)}`).join('<br>')]);
+  });
+  $('registroLive').innerHTML = !live.length ? '<p class="piccolo">Nessuna gara analizzata in live per ora.</p>' :
+    tabella('Come stanno andando i suggerimenti (1 € su ogni suggerimento)', ['Tipo', 'Giocate valutate', 'Vinte', '% vinte', 'Resa', 'Tris senza quota (escluse)'],
+      Object.entries(NOMI).map(([k, nome]) => { const X = R[k]; return [nome, X.n, X.v, pct(X.v, X.n), resa(X.inc, X.n), X.ign]; }),
+      'Le giocate si valutano quando arriva il risultato (dallo storico o scritto a mano). Per le tris serve la quota tris.') +
+    tabella('Ultime 20 gare analizzate', ['Data/ora', 'Avv.', 'Arrivo', 'Suggerimenti'], righe);
+}
+
+// ============================ ARCHIVIO ============================
+function unisciDati(d) {
+  let ng = 0, ns = 0;
+  (d.storico || []).forEach(g => { g.d = normData(g.d) || g.d; g.k = `${g.d}|${g.g}|${g.p}|${g.a}`; if (g.c == null) g.c = canale(g.a); });
+  const ks = new Set(storico.map(x => x.k));
+  (d.storico || []).forEach(g => { if (!ks.has(g.k)) { ks.add(g.k); storico.push(g); ng++; } });
+  (d.schede || []).forEach(s => {
+    s.data = normData(s.data) || s.data; s.id = `${s.gioco}|${s.data}|${s.avv}`;
+    const x = schede.find(y => y.id === s.id || (y.avv === s.avv && y.fp === s.fp && vicinoTs(y.ts, s.ts)));
+    if (!x) { schede.push(s); ns++; return; }
+    if (!x.trisM && s.trisM) x.trisM = s.trisM;
+    if (!x.qT && s.qT) x.qT = s.qT;
+    if (!x.esito && s.esito) { x.esito = s.esito; x.data = s.data; x.ora = s.ora; x.ts = s.ts; x.id = s.id; }
+    verificaConflitto(x);
+  });
+  (d.manuali || []).forEach(m => { m.data = normData(m.data) || m.data; if (!manuali.some(x => x.data === m.data && x.avv === m.avv)) manuali.push(m); });
+  Object.entries(d.cervello || {}).forEach(([id, r]) => { if (!cervello[id]) cervello[id] = r; });
+  (d.live || []).forEach(L => { if (!live.some(x => x.avv === L.avv && x.fp === L.fp && vicinoTs(x.ts, L.ts))) live.push(L); });
+  storico.sort((a, b) => a.ts - b.ts);
+  return { ng, ns };
+}
+function backup() {
+  const blob = new Blob([JSON.stringify({ schede, storico, manuali, cervello, live })], { type: 'application/json' });
+  const a = document.createElement('a'), t = new Date();
+  a.href = URL.createObjectURL(blob);
+  a.download = `levrieri_backup_${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}_${pad(t.getHours())}${pad(t.getMinutes())}.json`;
+  a.click();
+  localStorage.setItem('lv_nuovi', 0); aggiornaStato();
+}
+function unisci(ev) {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  f.text().then(t => {
+    try {
+      const r = unisciDati(JSON.parse(t)); aggiornaAbbinamenti();
+      const cambi = aggiornaCervello(); salvaTutto(); mostraCervello(cambi); mostraRegistroLive();
+      alert(`Unione completata: ${r.ng} gare di storico e ${r.ns} schede aggiunte.`);
+    } catch (err) { console.error(err); alert('File non valido.'); }
+  });
+}
+async function caricaCartella(ev) {
+  const files = [...ev.target.files]; ev.target.value = '';
+  let nTxt = 0, nJson = 0, ng = 0, ns = 0, okSchede = 0;
+  for (const f of files) {
+    const nome = f.name.toLowerCase();
+    try {
+      if (nome.endsWith('.json')) { const r = unisciDati(JSON.parse(await f.text())); ng += r.ng; ns += r.ns; nJson++; }
+      else if (nome.endsWith('.txt')) {
+        const t = await f.text();
+        if (/### SCHEDA/.test(t)) okSchede += leggiSchedeTesto(t);
+        else ng += aggiungiStorico(parseStorico(t)).nuove;
+        nTxt++;
+      }
+    } catch (err) { console.error(f.name, err); }
+  }
+  const ab = aggiornaAbbinamenti();
+  const cambi = aggiornaCervello(); salvaTutto(); mostraEditor(); mostraCervello(cambi); mostraRegistroLive();
+  $('cartellaEsito').textContent = `Letti ${nTxt} txt e ${nJson} backup · Nuove gare storico: ${ng} · Nuove schede: ${ns + okSchede} · Abbinate: ${ab.ok}` +
+    (coda.length ? ` · Da controllare: ${coda.length}` : '');
+}
+function elencoSchede() {
+  const ult = schede.slice().sort((a, b) => b.ts - a.ts).slice(0, 50);
+  $('elenco').innerHTML = tabella('Ultime 50 schede', ['Data', 'Ora', 'Avv.', 'Canale', 'Favorito', 'Tris', 'Quota tris', 'Stato'],
+    ult.map(s => {
+      const f = s.cani.reduce((a, c) => c.v < a.v ? c : a, s.cani[0]), t = trisFinale(s);
+      const stato = s.conflitto ? '⚠️ tris diversa dallo storico' : s.esito ? '✅ verificata' :
+        s.trisM ? '✍️ scritta a mano' : s.anomalia ? '⚠️ quote diverse dallo storico' : '⏳ in attesa';
+      return [s.data, s.ora, s.avv, canale(s.avv), f ? `${esc(f.nome)} (${f2(f.v)})` : '-', t ? t.join('-') : '-', s.qT || '-', stato];
+    }));
+}
+function svuota() {
+  if (prompt('Per cancellare TUTTO scrivi CANCELLA (fai prima un Backup!)') !== 'CANCELLA') return;
+  schede = []; storico = []; manuali = []; cervello = {}; live = [];
+  salvaTutto(); mostraCervello([]); mostraRegistroLive();
+  alert('Archivio svuotato.');
+}
+
+// ============================ AVVIO ============================
+migrazione();
+$('mData').value = fmtData(new Date());
+aggiornaStato();
+mostraCervello([]);
+mostraRegistroLive();
 </script>
 </body>
 </html>
