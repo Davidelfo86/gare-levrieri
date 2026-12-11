@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Archivio Levrieri</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://d1hilrkz3ka39e.cloudfront.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
   body{font-family:Arial,sans-serif;max-width:1050px;margin:auto;padding:15px}
   h2{margin-top:30px;border-bottom:2px solid #007bff;padding-bottom:4px}
@@ -48,8 +48,11 @@
 <h2>📥 Aggiorna database</h2>
 <div class="box">
   <input type="file" id="cartella" webkitdirectory multiple style="display:none" onchange="caricaCartella(event)">
-  <button onclick="$('cartella').click()">📂 Carica cartella (storico txt + backup)</button>
+  <input type="file" id="fileSingoli" multiple style="display:none" onchange="caricaCartella(event)">
+  <button onclick="$('fileSingoli').click()">📄 Carica file (backup .json o storico .txt)</button>
+  <button onclick="$('cartella').click()">📂 Carica cartella (solo da computer)</button>
   <span id="cartellaEsito" class="piccolo"></span>
+  <p class="piccolo">Dal cellulare usa "Carica file": puoi scegliere uno o più file, anche dalla cartella Download o da WhatsApp.</p>
 </div>
 
 <h3>1. Schede (prima della gara)</h3>
@@ -126,7 +129,7 @@
 <h2>💾 Archivio</h2>
 <div class="box">
   <button onclick="backup()">💾 Backup (JSON)</button>
-  <input type="file" id="fileUnisci" accept=".json" style="display:none" onchange="unisci(event)">
+  <input type="file" id="fileUnisci" style="display:none" onchange="unisci(event)">
   <button onclick="$('fileUnisci').click()">🤝 Unisci backup</button>
   <button onclick="elencoSchede()">📋 Ultime schede</button>
   <button onclick="svuota()">⛔ Svuota archivio</button>
@@ -531,6 +534,112 @@ async function preparaFoto(file) {
   g.putImageData(d, 0, 0);
   return cv;
 }
+
+// ============================ LETTURA FOTO A GRIGLIA ============================
+let ocrModo = '';
+async function ocr(w, canvas, modo) {
+  if (ocrModo !== modo) {
+    const P = {
+      num:   { tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789.,' },
+      nome:  { tessedit_pageseg_mode: '7', tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzàèéìòù' " },
+      testo: { tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' }
+    }[modo];
+    await w.setParameters(P); ocrModo = modo;
+  }
+  const { data: { text } } = await w.recognize(canvas);
+  return (text || '').trim();
+}
+function ritaglia(src, x, y, w, h, scala, soglia) {
+  x = Math.max(0, Math.round(x)); y = Math.max(0, Math.round(y));
+  w = Math.max(4, Math.round(Math.min(w, src.width - x))); h = Math.max(4, Math.round(Math.min(h, src.height - y)));
+  const iw = Math.round(w * scala), ih = Math.round(h * scala), pad = 12;
+  const tmp = document.createElement('canvas'); tmp.width = iw; tmp.height = ih;
+  const t = tmp.getContext('2d'); t.imageSmoothingQuality = 'high';
+  t.drawImage(src, x, y, w, h, 0, 0, iw, ih);
+  const d = t.getImageData(0, 0, iw, ih), p = d.data;
+  let tot = 0; for (let i = 0; i < p.length; i += 4) tot += 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+  const inverti = tot / (p.length / 4) < 110;
+  for (let i = 0; i < p.length; i += 4) {
+    let L = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+    if (inverti) L = 255 - L;
+    if (soglia) L = L < soglia ? 0 : 255;
+    p[i] = p[i + 1] = p[i + 2] = L;
+  }
+  t.putImageData(d, 0, 0);
+  const cv = document.createElement('canvas'); cv.width = iw + 2 * pad; cv.height = ih + 2 * pad;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(tmp, pad, pad);
+  return cv;
+}
+function trovaGriglie(cv) {
+  const W = cv.width, H = cv.height;
+  const p = cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const bordo = (x, y) => { const i = (y * W + x) * 4, r = p[i], g = p[i + 1], b = p[i + 2]; return b > 120 && b - r > 25 && r < 180 && g < b; };
+  const x0 = Math.round(0.42 * W), x1 = Math.round(0.98 * W), larg = x1 - x0;
+  const contaRiga = y => { let n = 0; for (let x = x0; x < x1; x += 2) if (bordo(x, y)) n++; return n * 2; };
+  const linee = []; let run = null;
+  for (let y = 0; y < H; y++) {
+    if (contaRiga(y) > 0.6 * larg) { if (run && y - run.b <= 1) run.b = y; else { if (run) linee.push(run); run = { a: y, b: y }; } }
+  }
+  if (run) linee.push(run);
+  const L = linee.filter(l => l.b - l.a <= Math.max(4, W * 0.008)).map(l => (l.a + l.b) / 2);
+  const righe = [];
+  for (let i = 0; i < L.length - 1; i++) {
+    const h = L[i + 1] - L[i];
+    if (h > 0.07 * W && h < 0.17 * W && contaRiga(Math.round((L[i] + L[i + 1]) / 2)) < 0.2 * larg) { righe.push({ t: L[i], b: L[i + 1] }); i++; }
+  }
+  const tab = []; let cur = [];
+  righe.forEach(r => { if (cur.length && r.t - cur[cur.length - 1].b > 0.05 * W) { tab.push(cur); cur = []; } cur.push(r); });
+  if (cur.length) tab.push(cur);
+  const colonne = ym => {
+    const xs = []; let rr = null;
+    for (let x = Math.round(0.3 * W); x < W; x++) if (bordo(x, ym)) { if (rr && x - rr.b <= 2) rr.b = x; else { if (rr) xs.push(rr); rr = { a: x, b: x }; } }
+    if (rr) xs.push(rr);
+    const c = xs.map(r => (r.a + r.b) / 2), box = [];
+    for (let i = 0; i < c.length - 1; i++) { const w = c[i + 1] - c[i]; if (w > 0.14 * W && w < 0.24 * W) { box.push([c[i], c[i + 1]]); i++; } }
+    return box.length === 3 ? box : [[0.405 * W, 0.595 * W], [0.605 * W, 0.795 * W], [0.805 * W, 0.995 * W]];
+  };
+  return tab.filter(t => t.length >= 6).map(t => { const r6 = t.slice(0, 6); return { righe: r6, col: colonne(Math.round((r6[0].t + r6[0].b) / 2)) }; });
+}
+function leggiQuota(t) {
+  let s = String(t).replace(/[^\d.,]/g, '').replace(/,/g, '.');
+  if (!s) return NaN;
+  if (!s.includes('.') && s.length >= 3) s = s.slice(0, -2) + '.' + s.slice(-2);
+  const pz = s.split('.'); if (pz.length > 2) s = pz.slice(0, -1).join('') + '.' + pz.pop();
+  const q = parseFloat(s); return q >= 1 && q < 1000 ? q : NaN;
+}
+function pulisciNome(t) {
+  const parole = (t.match(/[A-Za-zÀ-ÿ']{2,}/g) || []).filter(x => !eParolaNo(x));
+  return parole.sort((a, b) => b.length - a.length)[0] || '';
+}
+async function leggiFotoGriglia(file, w) {
+  const img = await createImageBitmap(file);
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  cv.getContext('2d').drawImage(img, 0, 0);
+  const W = cv.width, H = cv.height, griglie = trovaGriglie(cv);
+  if (!griglie.length) return null;
+  const scala = Math.min(4, Math.max(1, 1800 / W)), ins = 0.012 * W, noti = nomiNoti();
+  const testoOra = await ocr(w, ritaglia(cv, 0, 0, 0.32 * W, 0.06 * H, scala, 0), 'testo');
+  const out = [];
+  for (const gr of griglie) {
+    const t0 = gr.righe[0].t;
+    const testoTesta = await ocr(w, ritaglia(cv, 0, t0 - 0.45 * W, W, 0.45 * W, scala, 0), 'testo');
+    const meta = parseScheda(testoOra.replace(/LEVRIERI|GALOPPO/gi, '') + '\n' + testoTesta, file.lastModified, true);
+    const cani = [];
+    for (const r of gr.righe) {
+      const hR = r.b - r.t;
+      const nomeT = await ocr(w, ritaglia(cv, 0.085 * W, r.t + ins, gr.col[0][0] - 0.085 * W - 6, hR - 2 * ins, scala, 0), 'nome');
+      const q = [];
+      for (const [a, b] of gr.col) q.push(leggiQuota(await ocr(w, ritaglia(cv, a + ins, r.t + ins, b - a - 2 * ins, hR - 2 * ins, scala, 170), 'num')));
+      cani.push({ nome: correggiNome(capit(pulisciNome(nomeT)), noti), q });
+    }
+    out.push({
+      gioco: meta.gioco, pal: meta.pal, avv: meta.avv, data: meta.data, ora: meta.ora, ts: meta.ts,
+      cani: cani.map((c, i) => ({ corsia: i + 1, nome: c.nome, v: c.q[0], p2: c.q[1], p3: c.q[2], val: null })),
+      testo: '[lettura a griglia]\n' + testoTesta + '\n' + cani.map((c, i) => `${i + 1} ${c.nome} ${c.q.map(f2).join(' ')}`).join('\n')
+    });
+  }
+  return out;
+}
 async function caricaFoto(ev) {
   const files = [...ev.target.files]; ev.target.value = '';
   if (!files.length) return;
@@ -539,8 +648,9 @@ async function caricaFoto(ev) {
     let ok = 0;
     for (let i = 0; i < files.length; i++) {
       $('ocrStato').textContent = `Lettura foto ${i + 1} di ${files.length}...`;
-      const { data: { text } } = await w.recognize(await preparaFoto(files[i]));
-      ok += leggiPezzi(text, files[i].lastModified, true);
+      const L = await leggiFotoGriglia(files[i], w);
+      if (L && L.length) L.forEach(s => ok += gestisciScheda(s));
+      else ok += leggiPezzi(await ocr(w, await preparaFoto(files[i]), 'testo'), files[i].lastModified, true);
     }
     finisciLettura(ok);
   } catch (err) { console.error(err); $('ocrStato').textContent = '❌ Errore nella lettura delle foto.'; }
@@ -1062,12 +1172,16 @@ function schedaLiveHtml(s, e, R, ns) {
   return h;
 }
 function analizzaLive(txt, ts, foto) {
+  const lista = [];
+  spezza(txt).forEach(pz => { const s = parseScheda(pz, ts, foto); if (s.cani.length === 6) { s.testo = pz; lista.push(s); } });
+  analizzaLiveSchede(lista, txt);
+}
+function analizzaLiveSchede(lista, txt) {
   const C = preparaSchede(), R = costruisciCatalogo(C), ns = statNomi(C);
-  const trovate = [];
-  spezza(txt).forEach(pz => {
-    const s = parseScheda(pz, ts, foto);
-    if (s.cani.length !== 6) return;
-    s.testo = pz;
+  const trovate = [], viste = new Set();
+  lista.forEach(s => {
+    const k = s.avv + '|' + impronta(s);
+    if (viste.has(k)) return; viste.add(k);
     const e = controllaScheda(s);
     if (e.length) coda.push({ s, e }); else { delete s.testo; aggiungiScheda(s); }
     trovate.push({ s, e });
@@ -1087,14 +1201,18 @@ async function liveFoto(ev) {
   if (!files.length) return;
   try {
     const w = await getWorker('liveStato');
-    let testo = '';
+    const lista = []; let testo = '';
     for (let i = 0; i < files.length; i++) {
       $('liveStato').textContent = `Lettura foto ${i + 1} di ${files.length}...`;
-      const { data: { text } } = await w.recognize(await preparaFoto(files[i]));
-      testo += '\n' + text;
+      const L = await leggiFotoGriglia(files[i], w);
+      if (L && L.length) { lista.push(...L); testo += '\n' + L.map(s => s.testo).join('\n'); }
+      else {
+        const t = await ocr(w, await preparaFoto(files[i]), 'testo'); testo += '\n' + t;
+        spezza(t).forEach(pz => { const s = parseScheda(pz, files[i].lastModified, true); if (s.cani.length === 6) { s.testo = pz; lista.push(s); } });
+      }
     }
     $('liveStato').textContent = '';
-    analizzaLive(testo, files[files.length - 1].lastModified, true);
+    analizzaLiveSchede(lista, testo);
   } catch (err) { console.error(err); $('liveStato').textContent = '❌ Errore nella lettura della foto.'; }
 }
 function liveTesto() {
@@ -1165,7 +1283,7 @@ function unisci(ev) {
   const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
   f.text().then(t => {
     try {
-      const r = unisciDati(JSON.parse(t)); aggiornaAbbinamenti();
+      const r = unisciDati(JSON.parse(t.trim())); aggiornaAbbinamenti();
       const cambi = aggiornaCervello(); salvaTutto(); mostraCervello(cambi); mostraRegistroLive();
       alert(`Unione completata: ${r.ng} gare di storico e ${r.ns} schede aggiunte.`);
     } catch (err) { console.error(err); alert('File non valido.'); }
@@ -1177,9 +1295,9 @@ async function caricaCartella(ev) {
   for (const f of files) {
     const nome = f.name.toLowerCase();
     try {
-      if (nome.endsWith('.json')) { const r = unisciDati(JSON.parse(await f.text())); ng += r.ng; ns += r.ns; nJson++; }
-      else if (nome.endsWith('.txt')) {
-        const t = await f.text();
+      const t = await f.text(), tt = t.trim();
+      if (nome.endsWith('.json') || tt.startsWith('{')) { const r = unisciDati(JSON.parse(tt)); ng += r.ng; ns += r.ns; nJson++; }
+      else if (nome.endsWith('.txt') || !nome.includes('.')) {
         if (/### SCHEDA/.test(t)) okSchede += leggiSchedeTesto(t);
         else ng += aggiungiStorico(parseStorico(t)).nuove;
         nTxt++;
