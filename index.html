@@ -609,10 +609,19 @@
   <button onclick="$('fileUnisci').click()">🤝 Unisci backup</button>
   <button onclick="elencoSchede()">📋 Ultime schede</button>
   <button onclick="svuota()">⛔ Svuota archivio</button>
+  <details><summary class="piccolo">📋 Il telefono non apre il file? Incolla qui il contenuto del backup</summary>
+  <textarea id="testoBackup" placeholder="Incolla qui tutto il testo del file di backup"></textarea>
+  <button onclick="unisciIncollato()">🤝 Unisci testo incollato</button></details>
   <p class="piccolo">Prima di cambiare dispositivo: Backup. Sull'altro dispositivo: Unisci. L'unione non cancella mai niente.</p>
   <div id="elenco"></div>
 </div>
 
+<script>
+var LS = (function () {
+  try { var k = '__t'; window.localStorage.setItem(k, '1'); window.localStorage.removeItem(k); return window.localStorage; }
+  catch (e) { var m = {}; return { getItem: function (k) { return k in m ? m[k] : null; }, setItem: function (k, v) { m[k] = String(v); }, removeItem: function (k) { delete m[k]; } }; }
+})();
+</script>
 <script>
 // ============================ CONFIGURAZIONE ============================
 const CONF = {
@@ -685,10 +694,10 @@ function lev(a, b) {
 }
 
 // ============================ MEMORIA ============================
-function carica(k, vuoto) { try { return JSON.parse(localStorage.getItem(k)) || vuoto; } catch (e) { return vuoto; } }
+function carica(k, vuoto) { try { return JSON.parse(LS.getItem(k)) || vuoto; } catch (e) { return vuoto; } }
 function salvaChiave(k, v) {
-  try { localStorage.setItem(k, JSON.stringify(v)); }
-  catch (e) { alert('⚠️ Memoria del browser piena! Fai subito un Backup.'); }
+  try { LS.setItem(k, JSON.stringify(v)); return true; }
+  catch (e) { alert('⚠️ Memoria del browser piena: i dati di questa sessione NON sono stati salvati. Fai subito un Backup, poi su questo dispositivo usa "Svuota archivio" e unisci di nuovo il backup.'); return false; }
 }
 let schede = carica('lv_schede', []);
 let storico = carica('lv_storico', []);
@@ -702,22 +711,22 @@ function salvaTutto() {
   salvaChiave('lv_manuali', manuali); salvaChiave('lv_cervello', cervello); salvaChiave('lv_live', live);
   aggiornaStato();
 }
-function segnaNuovi(n) { localStorage.setItem('lv_nuovi', (+localStorage.getItem('lv_nuovi') || 0) + n); }
+function segnaNuovi(n) { LS.setItem('lv_nuovi', (+LS.getItem('lv_nuovi') || 0) + n); }
 function aggiornaStato() {
   const compl = schede.filter(s => trisFinale(s)).length, conQ = schede.filter(s => s.qT).length;
   const confl = schede.filter(s => s.conflitto).length;
-  let peso = 0; try { for (const k in localStorage) if (k.startsWith('lv_')) peso += (localStorage.getItem(k) || '').length; } catch (e) {}
+  let peso = 0; try { for (const k in localStorage) if (k.startsWith('lv_')) peso += (LS.getItem(k) || '').length; } catch (e) {}
   $('stato').textContent = `Storico: ${storico.length} gare · Schede: ${schede.length} (con tris: ${compl}, con quota tris: ${conQ}` +
     (confl ? `, ⚠️ tris in conflitto: ${confl}` : '') + `) · Risultati a mano in attesa: ${manuali.length}` +
     ` · Memoria usata: ${(peso / 1048576).toFixed(1)} MB su circa 5`;
-  const n = +localStorage.getItem('lv_nuovi') || 0;
+  const n = +LS.getItem('lv_nuovi') || 0;
   $('avviso').style.display = (n >= 300 || peso > 4 * 1048576) ? 'block' : 'none';
   $('avviso').textContent = peso > 4 * 1048576
     ? '⚠️ La memoria del browser è quasi piena: fai subito un Backup.'
     : `💾 Hai ${n} nuovi dati dall'ultimo backup: fai un Backup adesso!`;
 }
 function migrazione() {
-  if (localStorage.getItem('lv_migr1')) return;
+  if (LS.getItem('lv_migr1')) return;
   storico.forEach(g => {
     g.d = normData(g.d) || g.d;
     g.k = `${g.d}|${g.g}|${g.p}|${g.a}`;
@@ -729,7 +738,7 @@ function migrazione() {
   manuali.forEach(m => m.data = normData(m.data) || m.data);
   live.forEach(L => L.data = normData(L.data) || L.data);
   salvaTutto();
-  localStorage.setItem('lv_migr1', '1');
+  LS.setItem('lv_migr1', '1');
 }
 
 // ============================ STORICO ============================
@@ -1598,12 +1607,12 @@ function mostraCervello(cambi) {
   $('cervelloOut').innerHTML = h;
 }
 function limiti() {
-  try { return Object.assign({ budget: 0, pct: 1, giorno: 0 }, JSON.parse(localStorage.getItem('lv_limiti') || '{}')); }
+  try { return Object.assign({ budget: 0, pct: 1, giorno: 0 }, JSON.parse(LS.getItem('lv_limiti') || '{}')); }
   catch (e) { return { budget: 0, pct: 1, giorno: 0 }; }
 }
 function salvaLimiti() {
   const L = { budget: num($('limBudget').value) || 0, pct: Math.min(5, num($('limPct').value) || 1), giorno: num($('limGiorno').value) || 0 };
-  localStorage.setItem('lv_limiti', JSON.stringify(L)); mostraLimiti();
+  LS.setItem('lv_limiti', JSON.stringify(L)); mostraLimiti();
 }
 function mostraLimiti() {
   const L = limiti();
@@ -1827,17 +1836,44 @@ function backup() {
   a.href = URL.createObjectURL(blob);
   a.download = `levrieri_backup_${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}_${pad(t.getHours())}${pad(t.getMinutes())}.json`;
   a.click();
-  localStorage.setItem('lv_nuovi', 0); aggiornaStato();
+  LS.setItem('lv_nuovi', 0); aggiornaStato();
+}
+function leggiFile(f) {
+  if (f.text) return f.text();
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsText(f); });
+}
+function estraiJson(t) {
+  t = String(t || '').replace(/^\uFEFF/, '').trim();
+  try { return JSON.parse(t); } catch (e) {}
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i >= 0 && j > i) return JSON.parse(t.slice(i, j + 1));
+  throw new Error('nel file non c\'è un backup (JSON) leggibile');
+}
+function unisciTesto(t, nome) {
+  let d;
+  try { d = estraiJson(t); }
+  catch (e) { alert(`❌ "${nome}": il contenuto non è un backup valido.\n${e.message}\n\nPrimi caratteri letti:\n${String(t).slice(0, 80)}`); return; }
+  if (!d || (!d.storico && !d.schede)) { alert(`❌ "${nome}": il file si apre ma non contiene storico né schede.`); return; }
+  let r;
+  try { r = unisciDati(d); }
+  catch (e) { console.error(e); alert('❌ Errore durante l\'unione dei dati: ' + e.message); return; }
+  try { aggiornaAbbinamenti(); } catch (e) { console.error(e); }
+  let cambi = [];
+  try { cambi = aggiornaCervello(); } catch (e) { console.error(e); }
+  salvaTutto();
+  try { mostraCervello(cambi); mostraRegistroLive(); } catch (e) { console.error(e); }
+  alert(`✅ Unione completata: ${r.ng} gare di storico e ${r.ns} schede aggiunte.`);
 }
 function unisci(ev) {
-  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-  f.text().then(t => {
-    try {
-      const r = unisciDati(JSON.parse(t.trim())); aggiornaAbbinamenti();
-      const cambi = aggiornaCervello(); salvaTutto(); mostraCervello(cambi); mostraRegistroLive();
-      alert(`Unione completata: ${r.ng} gare di storico e ${r.ns} schede aggiunte.`);
-    } catch (err) { console.error(err); alert('File non valido.'); }
-  });
+  const f = ev.target.files && ev.target.files[0];
+  if (!f) return;
+  leggiFile(f).then(t => { ev.target.value = ''; unisciTesto(t, f.name); })
+    .catch(e => { ev.target.value = ''; alert('❌ Il telefono non è riuscito a leggere il file: ' + (e && e.message || e)); });
+}
+function unisciIncollato() {
+  const t = $('testoBackup').value;
+  if (!t.trim()) return alert('Incolla prima il contenuto del backup.');
+  unisciTesto(t, 'testo incollato'); $('testoBackup').value = '';
 }
 async function caricaCartella(ev) {
   const files = [...ev.target.files]; ev.target.value = '';
@@ -1845,8 +1881,8 @@ async function caricaCartella(ev) {
   for (const f of files) {
     const nome = f.name.toLowerCase();
     try {
-      const t = await f.text(), tt = t.trim();
-      if (nome.endsWith('.json') || tt.startsWith('{')) { const r = unisciDati(JSON.parse(tt)); ng += r.ng; ns += r.ns; nJson++; }
+      const t = await leggiFile(f), tt = t.replace(/^\uFEFF/, '').trim();
+      if (nome.endsWith('.json') || tt.startsWith('{')) { const r = unisciDati(estraiJson(tt)); ng += r.ng; ns += r.ns; nJson++; }
       else if (nome.endsWith('.txt') || !nome.includes('.')) {
         if (/### SCHEDA/.test(t)) okSchede += leggiSchedeTesto(t);
         else ng += aggiungiStorico(parseStorico(t)).nuove;
