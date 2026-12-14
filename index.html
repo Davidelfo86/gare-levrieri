@@ -517,10 +517,13 @@
 <h2>📥 Aggiorna database</h2>
 <div class="box">
   <input type="file" id="cartella" webkitdirectory="" multiple="" style="display:none" onchange="caricaCartella(event)">
-  <input type="file" id="fileSingoli" multiple="" style="display:none" onchange="caricaCartella(event)">
+  <input type="file" id="fileSingoli" multiple="" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="caricaCartella(event)">
   <button onclick="$('fileSingoli').click()">📄 Carica file (backup .json o storico .txt)</button>
   <button onclick="$('cartella').click()">📂 Carica cartella (solo da computer)</button>
-  <span id="cartellaEsito" class="piccolo"></span>
+  <div id="cartellaEsito" class="piccolo" style="white-space:pre-wrap;margin-top:6px"></div>
+  <details><summary class="piccolo">📋 Il telefono non carica il file? Incolla qui il testo del backup o dello storico</summary>
+  <textarea id="testoIncolla" placeholder="Incolla qui tutto il testo del file"></textarea>
+  <button onclick="caricaIncollato()">📥 Carica testo incollato</button></details>
   <p class="piccolo">Dal cellulare usa "Carica file": puoi scegliere uno o più file, anche dalla cartella Download o da WhatsApp.</p>
 </div>
 
@@ -605,7 +608,7 @@
 <h2>💾 Archivio</h2>
 <div class="box">
   <button onclick="backup()">💾 Backup (JSON)</button>
-  <input type="file" id="fileUnisci" style="display:none" onchange="unisci(event)">
+  <input type="file" id="fileUnisci" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" onchange="unisci(event)">
   <button onclick="$('fileUnisci').click()">🤝 Unisci backup</button>
   <button onclick="elencoSchede()">📋 Ultime schede</button>
   <button onclick="svuota()">⛔ Svuota archivio</button>
@@ -695,9 +698,10 @@ function lev(a, b) {
 
 // ============================ MEMORIA ============================
 function carica(k, vuoto) { try { return JSON.parse(LS.getItem(k)) || vuoto; } catch (e) { return vuoto; } }
+let avvisoPieno = false;
 function salvaChiave(k, v) {
   try { LS.setItem(k, JSON.stringify(v)); return true; }
-  catch (e) { alert('⚠️ Memoria del browser piena: i dati di questa sessione NON sono stati salvati. Fai subito un Backup, poi su questo dispositivo usa "Svuota archivio" e unisci di nuovo il backup.'); return false; }
+  catch (e) { if (avvisoPieno) return false; avvisoPieno = true; setTimeout(() => avvisoPieno = false, 3000); alert('⚠️ Memoria del browser piena: i dati di questa sessione NON sono stati salvati. Fai subito un Backup, poi su questo dispositivo usa "Svuota archivio" e unisci di nuovo il backup.'); return false; }
 }
 let schede = carica('lv_schede', []);
 let storico = carica('lv_storico', []);
@@ -707,9 +711,10 @@ let live = carica('lv_live', []);
 let coda = [];
 
 function salvaTutto() {
-  salvaChiave('lv_schede', schede); salvaChiave('lv_storico', storico);
-  salvaChiave('lv_manuali', manuali); salvaChiave('lv_cervello', cervello); salvaChiave('lv_live', live);
+  const ok = [salvaChiave('lv_schede', schede), salvaChiave('lv_storico', storico),
+    salvaChiave('lv_manuali', manuali), salvaChiave('lv_cervello', cervello), salvaChiave('lv_live', live)].every(Boolean);
   aggiornaStato();
+  return ok;
 }
 function segnaNuovi(n) { LS.setItem('lv_nuovi', (+LS.getItem('lv_nuovi') || 0) + n); }
 function aggiornaStato() {
@@ -1875,25 +1880,50 @@ function unisciIncollato() {
   if (!t.trim()) return alert('Incolla prima il contenuto del backup.');
   unisciTesto(t, 'testo incollato'); $('testoBackup').value = '';
 }
+function caricaIncollato() {
+  const t = $('testoIncolla').value;
+  if (!t.trim()) return alert('Incolla prima il testo.');
+  const nome = /^\s*\uFEFF?\s*\{/.test(t) ? 'incollato.json' : 'incollato.txt';
+  const f = { name: nome, text: () => Promise.resolve(t) };
+  caricaCartella({ target: { files: [f], value: '' } }).then(() => $('testoIncolla').value = '');
+}
 async function caricaCartella(ev) {
-  const files = [...ev.target.files]; ev.target.value = '';
-  let nTxt = 0, nJson = 0, ng = 0, ns = 0, okSchede = 0;
+  const out = $('cartellaEsito');
+  const msg = t => { out.textContent = t; out.style.display = 'block'; };
+  const pausa = () => new Promise(r => setTimeout(r, 30));
+  const files = ev.target.files ? Array.from(ev.target.files) : [];
+  if (!files.length) { msg('⚠️ Il telefono non ha passato nessun file. Riprova scegliendo il file da "File" o "Download", non da Galleria.'); ev.target.value = ''; return; }
+  msg(`⏳ Hai scelto ${files.length} file: ${files.map(f => f.name).join(', ')}. Lettura in corso...`);
+  await pausa();
+  const testi = [], errori = [];
   for (const f of files) {
-    const nome = f.name.toLowerCase();
-    try {
-      const t = await leggiFile(f), tt = t.replace(/^\uFEFF/, '').trim();
-      if (nome.endsWith('.json') || tt.startsWith('{')) { const r = unisciDati(estraiJson(tt)); ng += r.ng; ns += r.ns; nJson++; }
-      else if (nome.endsWith('.txt') || !nome.includes('.')) {
-        if (/### SCHEDA/.test(t)) okSchede += leggiSchedeTesto(t);
-        else ng += aggiungiStorico(parseStorico(t)).nuove;
-        nTxt++;
-      }
-    } catch (err) { console.error(f.name, err); }
+    try { testi.push({ nome: f.name || 'file', t: await leggiFile(f) }); }
+    catch (err) { console.error(err); errori.push(`${f.name}: il telefono non riesce a leggerlo (${err && err.message || err})`); }
   }
-  const ab = aggiornaAbbinamenti();
-  const cambi = aggiornaCervello(); salvaTutto(); mostraEditor(); mostraCervello(cambi); mostraRegistroLive();
-  $('cartellaEsito').textContent = `Letti ${nTxt} txt e ${nJson} backup · Nuove gare storico: ${ng} · Nuove schede: ${ns + okSchede} · Abbinate: ${ab.ok}` +
-    (coda.length ? ` · Da controllare: ${coda.length}` : '');
+  ev.target.value = '';
+  let nTxt = 0, nJson = 0, ng = 0, ns = 0, okSchede = 0;
+  for (const { nome: n0, t } of testi) {
+    const nome = n0.toLowerCase(), tt = String(t).replace(/^\uFEFF/, '').trim();
+    msg(`⏳ Sto leggendo ${n0} (${Math.round(tt.length / 1024)} KB)...`); await pausa();
+    try {
+      if (nome.endsWith('.json') || tt.startsWith('{') || /"storico"\s*:/.test(tt.slice(0, 5000))) {
+        const r = unisciDati(estraiJson(tt)); ng += r.ng; ns += r.ns; nJson++;
+      } else if (/### SCHEDA/.test(tt)) { okSchede += leggiSchedeTesto(tt); nTxt++; }
+      else { ng += aggiungiStorico(parseStorico(tt)).nuove; nTxt++; }
+    } catch (err) { console.error(n0, err); errori.push(`${n0}: ${err && err.message || err}`); }
+  }
+  msg('⏳ Dati letti. Salvo e aggiorno il cervello (sul telefono può volerci qualche secondo)...'); await pausa();
+  let ab = { ok: 0 };
+  try { ab = aggiornaAbbinamenti(); } catch (e) { console.error(e); errori.push('abbinamenti: ' + e.message); }
+  const salvato = salvaTutto() !== false;
+  let cambi = [];
+  try { cambi = aggiornaCervello(); } catch (e) { console.error(e); errori.push('cervello: ' + e.message); }
+  try { mostraEditor(); mostraCervello(cambi); mostraRegistroLive(); } catch (e) { console.error(e); }
+  msg(`✅ Letti ${nTxt} txt e ${nJson} backup · Nuove gare storico: ${ng} · Nuove schede: ${ns + okSchede} · Abbinate: ${ab.ok}` +
+    (coda.length ? ` · Da controllare: ${coda.length}` : '') +
+    (salvato ? '' : ' · ⚠️ NON salvato: memoria piena') +
+    (errori.length ? '\n❌ Problemi: ' + errori.join(' | ') : ''));
+  if (errori.length) alert('❌ Problemi nel caricamento:\n' + errori.join('\n'));
 }
 function elencoSchede() {
   const ult = schede.slice().sort((a, b) => b.ts - a.ts).slice(0, 50);
